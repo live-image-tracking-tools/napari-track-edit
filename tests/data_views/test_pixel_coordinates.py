@@ -6,15 +6,15 @@ and the table view - is in world units, so each consumer has to apply that scale
 itself. These tests pin down that split for an anisotropic scale.
 """
 
-import napari
 import numpy as np
 import pytest
 from funtracks.data_model import Tracks
 
-from motile_tracker.data_views.views.tree_view.tree_widget_utils import (
+from napari_track_edit.data_views.colormap import TrackColormap
+from napari_track_edit.data_views.views.tree_view.tree_widget_utils import (
     extract_sorted_tracks,
 )
-from motile_tracker.data_views.views_coordinator.tracks_viewer import TracksViewer
+from napari_track_edit.data_views.views_coordinator.tracks_viewer import TracksViewer
 
 SCALE = [1.0, 2.0, 5.0]  # t, y, x
 
@@ -54,7 +54,8 @@ def test_layers_carry_the_scale_and_keep_pixel_data(viewer, graph_2d):
 def test_tree_dataframe_holds_world_positions(graph_2d):
     """The tree plot and table view show positions in world units."""
     tracks = _tracks(graph_2d)
-    colormap = napari.utils.colormaps.label_colormap(49, seed=0.5, background_value=0)
+    colormap = TrackColormap()
+    colormap.set_tracks(tracks)
 
     df, _ = extract_sorted_tracks(tracks, colormap)
 
@@ -74,7 +75,8 @@ def test_tree_dataframe_holds_world_positions(graph_2d):
 def test_tree_dataframe_unscaled_without_scale(graph_2d):
     """Without a scale the displayed positions are the stored ones."""
     tracks = Tracks(graph=graph_2d, ndim=3, time_attr="t")
-    colormap = napari.utils.colormaps.label_colormap(49, seed=0.5, background_value=0)
+    colormap = TrackColormap()
+    colormap.set_tracks(tracks)
 
     df, _ = extract_sorted_tracks(tracks, colormap)
 
