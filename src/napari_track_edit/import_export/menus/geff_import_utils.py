@@ -46,16 +46,8 @@ def find_geff_group(group: zarr.Group) -> zarr.Group | None:
 
 
 def geff_segmentation_scale(root: zarr.Group) -> list[float] | None:
-    """The segmentation scale recorded in a geff written by funtracks/tracksdata.
-
-    Mirrors how funtracks resolves ``Tracks.scale`` on import: the scale lives in the
-    tracksdata graph metadata, which is spatial only, so a dummy time scale is
-    prepended. That metadata is the only place a geff with world-unit positions
-    keeps its segmentation scale (its axes carry no scale then).
-
-    Legacy funtracks geffs (a funtracks block without a version) kept the
-    segmentation scale in the axes instead, as do geffs from other writers. For
-    those this returns None, and the axes are the place to look.
+    """The segmentation scale recorded in a geff written by funtracks/tracksdata, mirroring
+    how funtracks resolves ``Tracks.scale`` on import.
 
     Args:
         root (zarr.Group): The geff group.

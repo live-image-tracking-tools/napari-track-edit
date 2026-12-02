@@ -119,10 +119,7 @@ def extract_sorted_tracks(
     )
     feat_cols = {key: df_attrs[key].to_list() for key in node_feature_keys}
 
-    # Positions are displayed in world units but stored in tracks.position_units
-    # (pixels by default), so scale that one column up front rather than at every
-    # use site downstream. position_scale is [t, (z), y, x] (None if the positions
-    # are already in world units); only the spatial part applies to a position.
+    # Scale the positions so they are displayed in world units (but stored in tracks.position_units)
     scale = getattr(tracks, "position_scale", None)
     spatial_scale = None if scale is None else [float(s) for s in scale[1:]]
     if spatial_scale is not None and all(s == 1.0 for s in spatial_scale):

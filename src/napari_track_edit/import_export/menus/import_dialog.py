@@ -43,7 +43,7 @@ from napari_track_edit.import_export.menus.segmentation_widgets import (
 
 
 def csv_scale(df, incl_z: bool) -> list[float] | None:
-    """The scale stored in the per-axis scale columns that funtracks writes to a CSV.
+    """Return the scale stored in the per-axis scale columns that funtracks writes to a CSV.
 
     Args:
         df (pd.DataFrame | None): The loaded CSV.
@@ -486,8 +486,6 @@ class ImportDialog(QDialog):
                 self.accept()
         else:
             if self.df is not None:
-                # without a segmentation the scale widget is hidden (and may hold a
-                # stale value), so leave it to funtracks to read the scale columns
                 scale = self.scale_widget.get_scale() if self.seg else None
                 if self.seg:
                     segmentation = self.segmentation_widget.load_segmentation()

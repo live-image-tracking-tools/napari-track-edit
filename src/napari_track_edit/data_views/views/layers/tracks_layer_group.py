@@ -128,16 +128,15 @@ class TracksLayerGroup:
     def _sync_scale(self) -> None:
         """Sync the layer scales in case tracks.scale was updated.
 
-        The segmentation layer always takes ``tracks.scale`` (its data is in pixels).
-        The points and tracks layers hold node positions, so they take
-        ``tracks.position_scale``, which is the identity for world-unit positions.
+        The segmentation layer always takes ``tracks.scale``, the points and tracks layers
+        take ``tracks.position_scale``.
         """
 
         if self.tracks is None:
             return
 
         ones = [1.0] * self.tracks.ndim
-        seg_scale = self.tracks.scale or ones
+        seg_scale = self.tracks.scale or ones  # if already in world units, use identity
         position_scale = self.tracks.position_scale or ones
         for layer, scale in (
             (self.tracks_layer, position_scale),
@@ -167,25 +166,17 @@ class TracksLayerGroup:
             self.tracks_layer.update_track_visibility(visible_tracks)
 
     def _to_world(self, location: list[float]) -> list[float]:
-        """Convert a node location (including time) to world units.
+        """Convert a node location (including time) to world units to use with napari's
+        viewer state (dims.point, camera center)."""
 
-        Node positions are stored in pixel coordinates unless
-        ``tracks.position_units`` is "world"; ``tracks.position_scale`` is the scale
-        that turns them into world units in both cases. napari's viewer state
-        (dims.point, camera center) is all in world coordinates.
-        """
         scale = getattr(self.tracks, "position_scale", None)
-        if scale is None:
+        if scale is None:  # means it is in world units already
             return [float(c) for c in location]
         return [float(c) * float(s) for c, s in zip(location, scale, strict=True)]
 
     def _visible_world_range(self) -> tuple[float, float, float, float]:
-        """World bounds (min_y, max_y, min_x, max_x) of what the canvas is showing.
+        """World bounds (min_y, max_y, min_x, max_x) of what the canvas is showing."""
 
-        Derived from the camera, the same way the orthogonal views decide
-        whether a coordinate is in view. camera.center is in display order, so its
-        last two entries are the displayed y and x axes.
-        """
         camera = get_camera(self.viewer)
         viewbox = get_viewbox_size(self.viewer)
         zoom = camera.zoom
@@ -221,13 +212,9 @@ class TracksLayerGroup:
         # trailing axes.
         dims = self.tracks_viewer.tracks_dims
 
-        # The graph stores positions in tracks units (pixels by default); dims.point
-        # and the camera work in world coordinates.
-        location = self._to_world(self.tracks.get_position(node, incl_time=True))
-
-        # Retrieve the tracks point in the viewer dimensions. Set dims.point directly
-        # with world coordinates, napari will convert the step indices. Extra leading
-        # axes keep their current position.
+        location = self._to_world(
+            self.tracks.get_position(node, incl_time=True)
+        )  # camera needs world units
         point = dims.embed_point(location, self.viewer.dims.point)
         self.viewer.dims.point = point
 
@@ -241,8 +228,7 @@ class TracksLayerGroup:
         y_dim = dims_displayed[-2]
 
         # Rolling or transposing with the napari buttons can put an axis the tracks do
-        # not span (a channel, say) on screen; centering on one is meaningless, so
-        # leave the camera alone.
+        # not span on screen; centering on one is meaningless, so leave the camera alone.
         if dims.to_tracks_axis(x_dim) is None or dims.to_tracks_axis(y_dim) is None:
             return
 

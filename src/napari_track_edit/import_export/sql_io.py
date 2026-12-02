@@ -298,14 +298,8 @@ def _describe(tracks: Tracks) -> dict[str, Any]:
 
 
 def _position_units(described: dict[str, Any]) -> str:
-    """Whether the database stores node positions in pixel or world units.
+    """Whether the database stores node positions in pixel or world units."""
 
-    Recorded by nTE since positions are kept in pixel coordinates. A database nTE
-    wrote before that (it has a description, but no position_units in it) comes from
-    a funtracks that stored positions in world units, like a versioned funtracks geff
-    without position_units. A foreign database says nothing, and its positions are
-    taken as pixel coordinates.
-    """
     if not described:
         return "pixel"
     return described.get("position_units") or "world"

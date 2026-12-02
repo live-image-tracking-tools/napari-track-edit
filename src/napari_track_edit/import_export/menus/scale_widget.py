@@ -52,18 +52,14 @@ class ScaleWidget(QWidget):
             incl_z (bool): whether to include 'z' (provide this if metadata is not
                 available)
             scale (list[float] | None): an already-resolved scale ([t, (z), y, x]) to
-                prefill with, e.g. read from the scale columns of a CSV. Takes
-                precedence over the geff metadata.
+                prefill with.
         """
 
         axes = metadata.get("axes") if metadata is not None else None
 
-        # A scale whose dimensionality disagrees with the data (the geff axes, or the
-        # dimensions the user picked) is not usable here, so fall through to the other
-        # sources.
         ndim = len(axes) if axes else (4 if incl_z else 3)
         if scale is not None and len(scale) == ndim:
-            self.scale = [float(s) for s in scale]
+            self.scale = [float(s) for s in scale]  # prefill
 
         elif axes:
             lookup = {a["name"].lower(): a.get("scale", 1) or 1 for a in axes}

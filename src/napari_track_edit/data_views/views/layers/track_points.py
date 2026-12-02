@@ -84,8 +84,6 @@ class TrackPoints(ZOnlyPoints):
         super().__init__(
             data=points,
             name=name,
-            # positions are in tracks.position_units; position_scale brings them to
-            # world units (identity if they already are)
             scale=tracks_viewer.tracks.position_scale,
             symbol=symbols,
             face_color=colors,
