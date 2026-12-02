@@ -545,11 +545,19 @@ class TracksList(QGroupBox):
         """Ask the user for a directory and load tracks from it with `loader`.
 
         The name shown in the list comes from the directory the user picked.
-        `resolve`, if given, maps that directory to the path that is actually
-        loaded and reported, e.g. the geff store inside it.
 
-        Returns (tracks, name, path), or None if the user cancelled or the
-        directory did not contain loadable tracks.
+        Args:
+            loader (Callable[[Path], Tracks]): Reads tracks from a path.
+            resolve (Callable[[Path], Path] | None): Maps the picked directory to
+                the path to load, e.g. ``find_single_geff`` to load the geff store
+                inside it. That path is also the one reported, so listeners of
+                ``tracks_loaded`` get the store that was read. None loads the
+                picked directory itself. Raises ValueError if nothing loadable is
+                found, which is reported to the user as a warning.
+
+        Returns:
+            tuple[Tracks, str, Path] | None: (tracks, name, path), or None if the
+                user cancelled or the directory did not contain loadable tracks.
         """
         # A fresh dialog each time: a reused native dialog (seen on Ubuntu) opens
         # where it was pointed the previous time, ignoring setDirectory.
@@ -577,7 +585,15 @@ class TracksList(QGroupBox):
     ) -> tuple[Tracks, str, Path]:
         """Load tracks from `directory` with `loader`, letting errors propagate.
 
-        Returns (tracks, name, path) as described in _load_from_dialog.
+        Args:
+            directory (Path): The directory the user picked or gave.
+            loader (Callable[[Path], Tracks]): Reads tracks from a path.
+            resolve (Callable[[Path], Path] | None): Maps `directory` to the path
+                to load and report, see _load_from_dialog. None uses `directory`.
+
+        Returns:
+            tuple[Tracks, str, Path]: (tracks, name, path), with the name taken
+                from `directory` and path the one that was loaded.
         """
         path = directory if resolve is None else resolve(directory)
         return loader(path), directory.stem, path
