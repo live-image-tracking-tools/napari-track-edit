@@ -36,6 +36,7 @@ from napari_track_edit.import_export.menus.export_dialog import ExportDialog
 from napari_track_edit.import_export.menus.file_dialog_options import (
     load_dialog_options,
 )
+from napari_track_edit.import_export.menus.geff_import_utils import find_single_geff
 from napari_track_edit.import_export.menus.import_dialog import (
     ImportDialog,
 )
@@ -539,13 +540,24 @@ class TracksList(QGroupBox):
     def _load_from_dialog(
         self,
         loader: Callable[[Path], Tracks],
+        resolve: Callable[[Path], Path] | None = None,
     ) -> tuple[Tracks, str, Path] | None:
         """Ask the user for a directory and load tracks from it with `loader`.
 
         The name shown in the list comes from the directory the user picked.
 
-        Returns (tracks, name, path), or None if the user cancelled or the
-        directory did not contain loadable tracks.
+        Args:
+            loader (Callable[[Path], Tracks]): Reads tracks from a path.
+            resolve (Callable[[Path], Path] | None): Maps the picked directory to
+                the path to load, e.g. ``find_single_geff`` to load the geff store
+                inside it. That path is also the one reported, so listeners of
+                ``tracks_loaded`` get the store that was read. None loads the
+                picked directory itself. Raises ValueError if nothing loadable is
+                found, which is reported to the user as a warning.
+
+        Returns:
+            tuple[Tracks, str, Path] | None: (tracks, name, path), or None if the
+                user cancelled or the directory did not contain loadable tracks.
         """
         # A fresh dialog each time: a reused native dialog (seen on Ubuntu) opens
         # where it was pointed the previous time, ignoring setDirectory.
@@ -560,7 +572,7 @@ class TracksList(QGroupBox):
         directory = Path(dir_str)
         self._last_load_dir = directory.parent
         try:
-            return self._load_from_path(directory, loader)
+            return self._load_from_path(directory, loader, resolve)
         except (ValueError, FileNotFoundError) as e:
             warn(f"Could not load tracks from {directory}: {e}", stacklevel=2)
             return None
@@ -569,18 +581,29 @@ class TracksList(QGroupBox):
     def _load_from_path(
         directory: Path,
         loader: Callable[[Path], Tracks],
+        resolve: Callable[[Path], Path] | None = None,
     ) -> tuple[Tracks, str, Path]:
         """Load tracks from `directory` with `loader`, letting errors propagate.
 
-        Returns (tracks, name, path) as described in _load_from_dialog.
+        Args:
+            directory (Path): The directory the user picked or gave.
+            loader (Callable[[Path], Tracks]): Reads tracks from a path.
+            resolve (Callable[[Path], Path] | None): Maps `directory` to the path
+                to load and report, see _load_from_dialog. None uses `directory`.
+
+        Returns:
+            tuple[Tracks, str, Path]: (tracks, name, path), with the name taken
+                from `directory` and path the one that was loaded.
         """
-        return loader(directory), directory.stem, directory
+        path = directory if resolve is None else resolve(directory)
+        return loader(path), directory.stem, path
 
     def load_internal_tracks(self) -> tuple[Tracks, str, Path] | None:
         """Load tracks saved in internal format. The user selects the GEFF
-        store directly (the path written by :func:`write_to_geff`).
+        store (the path written by :func:`write_to_geff`), or a directory
+        holding exactly one, in which case that store is reported as loaded.
         """
-        return self._load_from_dialog(import_from_geff)
+        return self._load_from_dialog(import_from_geff, resolve=find_single_geff)
 
     def load_sql_tracks(self) -> tuple[Tracks, str, Path] | None:
         """Open an existing tracks database.
