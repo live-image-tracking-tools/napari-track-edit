@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795215369298,
+  "lastUpdate": 1796249233555,
   "repoUrl": "https://github.com/live-image-tracking-tools/napari-track-edit",
   "entries": {
     "motile_tracker benchmarks (pytest-benchmark)": [
@@ -9175,6 +9175,135 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.48241676998425864",
             "extra": "mean: 817.8764706666755 msec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "45037215+TeunHuijben@users.noreply.github.com",
+            "name": "Teun Huijben",
+            "username": "TeunHuijben"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "07b49d597358f2a17064a5d9f49b4d86aeca275f",
+          "message": "find geff in selected plain folder (#558)\n\n* find geff in selected plain folder\n\n* dont create empty tracks group when motileRun load fails\n\n* double ** in codeowners makes anniek code owners of all subfolders as well\n\n* explain resolve param",
+          "timestamp": "2026-12-02T14:02:58-08:00",
+          "tree_id": "9dfeb63e566bfe4952d1aaa8f538396a65b4d3a9",
+          "url": "https://github.com/live-image-tracking-tools/napari-track-edit/commit/07b49d597358f2a17064a5d9f49b4d86aeca275f"
+        },
+        "date": 1796249232265,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/bench_data_model.py::test_extract_sorted_tracks[large]",
+            "value": 2.7576525621547354,
+            "unit": "iter/sec",
+            "range": "stddev: 0.13747452370910415",
+            "extra": "mean: 362.627262666706 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_add_tracks[large]",
+            "value": 0.46741097411426386,
+            "unit": "iter/sec",
+            "range": "stddev: 1.6213168225429844",
+            "extra": "mean: 2.139444846999974 sec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_click_node_treeview[large]",
+            "value": 6.7227899513767015,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0014377721180516042",
+            "extra": "mean: 148.7477679999832 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_click_node_canvas[large]",
+            "value": 6.32947324851623,
+            "unit": "iter/sec",
+            "range": "stddev: 0.010284778964434551",
+            "extra": "mean: 157.9910303332781 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_set_display_mode_lineage[large]",
+            "value": 8.137915930510287,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0014459762403936796",
+            "extra": "mean: 122.88158400000763 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_tree_flip_axes[large]",
+            "value": 40.678741617775586,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0019386035468836826",
+            "extra": "mean: 24.582864666664744 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_tree_feature_recolor[large]",
+            "value": 41.09132308218742,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0014083811426114973",
+            "extra": "mean: 24.336038000039178 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_label_colormap_rebuild[large]",
+            "value": 32.655734818310535,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005980687618911197",
+            "extra": "mean: 30.622492666717942 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_delete_node[large]",
+            "value": 0.9689566733310477,
+            "unit": "iter/sec",
+            "range": "stddev: 0.3161706712049542",
+            "extra": "mean: 1.03203788933331 sec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_delete_nodes_bulk[large]",
+            "value": 0.8187419541631447,
+            "unit": "iter/sec",
+            "range": "stddev: 0.013543413588269921",
+            "extra": "mean: 1.2213860483332912 sec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_undo_bulk_delete[large]",
+            "value": 0.9083869249144324,
+            "unit": "iter/sec",
+            "range": "stddev: 0.037015153138100505",
+            "extra": "mean: 1.1008524809999851 sec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_disconnect_nodes[large]",
+            "value": 1713.8841758190658,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000172162853489484",
+            "extra": "mean: 583.4699999619867 usec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_connect_nodes[large]",
+            "value": 1881.291745049233,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000009028072653920624",
+            "extra": "mean: 531.5496666753461 usec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_undo[large]",
+            "value": 1.2658953547985026,
+            "unit": "iter/sec",
+            "range": "stddev: 0.019699503162646084",
+            "extra": "mean: 789.9547116666478 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_redo[large]",
+            "value": 0.852001171021074,
+            "unit": "iter/sec",
+            "range": "stddev: 0.5048906036257861",
+            "extra": "mean: 1.1737073070000104 sec\nrounds: 3"
           }
         ]
       }
