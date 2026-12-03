@@ -355,3 +355,74 @@ def test_point_size_stable_when_editing_in_ortho_views(
         assert np.array_equal(copied_layer.size, points_layer.size)
 
     m.cleanup()
+
+
+def test_ortho_views_opened_from_plugin_menu(
+    viewer, qtbot, solution_tracks_3d_with_division
+):
+    """NTEApp creates the ortho view manager at startup, set up for the tracking layers
+    but without showing the views. Opening them from the napari plugin menu reuses
+    that manager, so the tracking layers get napari-track-edit's copies."""
+    from napari_orthogonal_views.ortho_view_manager import (
+        _get_manager,
+        show_orthogonal_views,
+    )
+
+    from napari_track_edit._nte_app import NTEApp
+
+    central = viewer.window._qt_window.centralWidget()
+    canvas = central.layout().itemAt(0).widget()
+
+    app = NTEApp.get_instance(viewer)
+    m = app.ortho_views.manager
+    assert _get_manager(viewer) is m
+    assert not m.is_shown()
+    # the viewer window is left as it is until the views are shown
+    assert central.layout().itemAt(0).widget() is canvas
+
+    tracks_viewer = TracksViewer.get_instance(viewer)
+    tracks_viewer.update_tracks(tracks=solution_tracks_3d_with_division, name="test")
+
+    # what the 'Show orthogonal views' plugin menu entry does
+    show_orthogonal_views(viewer)
+    qtbot.waitUntil(m.is_shown, timeout=1000)
+    for vm in (
+        m.right_widget.vm_container.viewer_model,
+        m.bottom_widget.vm_container.viewer_model,
+    ):
+        assert isinstance(vm.layers[-1], ContourLabels)
+        assert isinstance(vm.layers[-2], ZOnlyPoints)
+
+    m.cleanup()
+
+
+def test_ortho_views_opened_before_napari_track_edit(
+    viewer, qtbot, solution_tracks_3d_with_division
+):
+    """Ortho views shown from the napari plugin menu before napari-track-edit starts:
+    NTEApp sets up the existing manager, and that reaches the views that are already
+    shown, so tracks loaded afterwards get napari-track-edit's copies."""
+    from napari_orthogonal_views.ortho_view_manager import (
+        _get_manager,
+        show_orthogonal_views,
+    )
+
+    from napari_track_edit._nte_app import NTEApp
+
+    show_orthogonal_views(viewer)
+    m = _get_manager(viewer)
+    qtbot.waitUntil(m.is_shown, timeout=1000)
+
+    app = NTEApp.get_instance(viewer)
+    assert app.ortho_views.manager is m
+
+    tracks_viewer = TracksViewer.get_instance(viewer)
+    tracks_viewer.update_tracks(tracks=solution_tracks_3d_with_division, name="test")
+    for vm in (
+        m.right_widget.vm_container.viewer_model,
+        m.bottom_widget.vm_container.viewer_model,
+    ):
+        assert isinstance(vm.layers[-1], ContourLabels)
+        assert isinstance(vm.layers[-2], ZOnlyPoints)
+
+    m.cleanup()

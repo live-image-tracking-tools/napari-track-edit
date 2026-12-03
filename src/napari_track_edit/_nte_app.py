@@ -49,12 +49,19 @@ class NTEApp:
         return cls._instance
 
     def __init__(self, viewer: napari.Viewer):
+        from napari_track_edit.data_views.views.ortho_views import (
+            initialize_ortho_views,
+        )
+
         self.viewer = viewer
         self._menu_manager: MenuManager | None = None
         self._ortho_views: OrthoViewsController | None = None
         self.config = NTEAppConfig()
         self._shortcuts: list[QShortcut] = []
         self._bind_app_keymap()
+
+        # Configure the ortho view manager right away so that it can (also) be opened via the command palette without missing the custom functions.
+        initialize_ortho_views(viewer)
 
     def _bind_app_keymap(self) -> None:
         """Bind every "app"-targeted KEYBINDINGS action as a Qt.WindowShortcut,
@@ -100,12 +107,7 @@ class NTEApp:
 
     @property
     def ortho_views(self) -> OrthoViewsController:
-        """The OrthoViewsController for this viewer, created on first access.
-
-        Created on demand, independent of which menu widgets happen to be open:
-        this only needs the viewer's Qt window to exist (not any layers), so
-        nothing requires waiting for VisualizationWidget.
-        """
+        """The OrthoViewsController for this viewer, created on first access."""
         if self._ortho_views is None:
             from napari_track_edit.data_views.views.ortho_views import (
                 OrthoViewsController,
