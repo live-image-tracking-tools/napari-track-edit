@@ -154,7 +154,8 @@ class NavigationWidget(QWidget):
             return neighbor
 
     def get_predecessor(self, node_id: str) -> str | None:
-        """Get the predecessor node of the given node_id
+        """Get the predecessor node of the given node_id. For a merge, this is the
+        primary parent: the one with the lowest tracklet id.
 
         Args:
             node_id (str): the node id to get the predecessor of
@@ -171,8 +172,9 @@ class NavigationWidget(QWidget):
             return parent_row["node_id"].values[0]
 
     def get_successor(self, node_id: str) -> str | None:
-        """Get the successor node of the given node_id. If there are two children,
-        picks one arbitrarily.
+        """Get the successor node of the given node_id. If there are several
+        children, picks one arbitrarily. Also finds a merge child of which this node
+        is not the primary parent.
 
         Args:
             node_id (str): the node id to get the successor of
@@ -183,5 +185,11 @@ class NavigationWidget(QWidget):
         """
         children = self.track_df.loc[self.track_df["parent_id"] == node_id]
         if not children.empty:
-            child = children.to_dict("records")[0]
-            return child["node_id"]
+            return children["node_id"].values[0]
+        if "other_parent_ids" in self.track_df:
+            merge_children = self.track_df.loc[
+                self.track_df["other_parent_ids"].map(lambda ids: node_id in ids)
+            ]
+            if not merge_children.empty:
+                return merge_children["node_id"].values[0]
+        return None

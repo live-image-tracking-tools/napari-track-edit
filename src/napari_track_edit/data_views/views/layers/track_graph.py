@@ -80,20 +80,27 @@ def update_napari_tracks(
     napari_data[:, 1] = times_arr
     napari_data[:, 2:] = positions_arr
 
-    # Build inter-track edges for divisions (parents with ≥2 children)
+    # Build the edges between tracklets: out of divisions (nodes with >= 2 children)
+    # and into merges (nodes with >= 2 parents). The degrees are one batched query
+    # each, and only the branch nodes' neighbors are fetched, so not every edge in
+    # the graph is scanned.
     node_to_track_id = dict(zip(node_ids, track_ids_arr.tolist(), strict=True))
-
-    # Query only dividing nodes via GROUP BY HAVING COUNT==2, then fetch their
-    # children with a single JOIN — avoids scanning every edge in the graph.
-    dividing = graph.dividing_nodes()
-    if dividing:
-        children_per_parent: dict[int, list[int]] = graph.successors(dividing)
-        for parent, children in children_per_parent.items():
-            parent_track_id = node_to_track_id[parent]
-            for child in children:
-                napari_edges.setdefault(node_to_track_id[child], []).append(
-                    parent_track_id
-                )
+    inter_track_edges: set[tuple[int, int]] = set()
+    if node_ids:
+        out_degrees = graph.out_degree(node_ids)
+        in_degrees = graph.in_degree(node_ids)
+        dividing = [n for n, d in zip(node_ids, out_degrees, strict=True) if d >= 2]
+        merging = [n for n, d in zip(node_ids, in_degrees, strict=True) if d >= 2]
+        if dividing:
+            for parent, children in graph.successors(dividing).items():
+                inter_track_edges.update((parent, child) for child in children)
+        if merging:
+            for child, parents in graph.predecessors(merging).items():
+                inter_track_edges.update((parent, child) for parent in parents)
+    for parent, child in sorted(inter_track_edges):
+        napari_edges.setdefault(node_to_track_id[child], []).append(
+            node_to_track_id[parent]
+        )
 
     return napari_data, napari_edges, node_ids
 

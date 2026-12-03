@@ -48,6 +48,7 @@ from napari_track_edit.data_views.views_coordinator.node_selection_history impor
 from napari_track_edit.data_views.views_coordinator.tracks_list import TracksList
 from napari_track_edit.data_views.views_coordinator.user_dialogs import (
     ask_connect_mode,
+    ask_merge_mode,
     confirm_force_operation,
     select_merge_track_id,
 )
@@ -655,15 +656,15 @@ class TracksViewer:
             UserSwapPredecessors(self.tracks, nodes=(int(node1), int(node2)))
 
     def set_division(self, event=None):
-        """Calls the UserAction to make or break a division between the three
-        currently selected nodes
+        """Calls the UserAction to make or break a division between the currently
+        selected nodes: the earliest one is the parent, the others its children.
         """
 
         if self.tracks is None:
             return
         nodes = [int(node) for node in self.selected_nodes.as_list]
         try:
-            UserSetDivision(self.tracks, tuple(nodes))
+            UserSetDivision(self.tracks, nodes)
         except InvalidActionError as e:
             QMessageBox.warning(None, "Cannot set division", str(e))
 
@@ -729,6 +730,9 @@ class TracksViewer:
                 divisions are created instead. If None (the default), the user is
                 asked which of the two they want, but only when the choice makes a
                 difference for this selection.
+
+        If a node that gets a new parent already has one, and ``tracks.max_parents``
+        allows keeping it, the user is asked whether to merge or replace the parent.
         """
 
         if self.tracks is None:
@@ -746,15 +750,26 @@ class TracksViewer:
             else:
                 linear = False
 
+        # Only asked when the merge limit allows keeping an existing parent
+        merge = False
+        if UserConnectNodes.has_merge_choice(self.tracks, nodes):
+            merge = ask_merge_mode()
+            if merge is None:  # cancelled
+                return
+
         try:
-            UserConnectNodes(self.tracks, nodes, linear=linear, force=self.force)
+            UserConnectNodes(
+                self.tracks, nodes, linear=linear, merge=merge, force=self.force
+            )
         except InvalidActionError as e:
             if e.forceable:
                 # Ask the user if the action should be forced
                 force, always_force = confirm_force_operation(message=str(e))
                 self.force = always_force
                 if force:
-                    UserConnectNodes(self.tracks, nodes, linear=linear, force=True)
+                    UserConnectNodes(
+                        self.tracks, nodes, linear=linear, merge=merge, force=True
+                    )
             else:
                 show_warning(f"Cannot connect nodes: {e}")
 

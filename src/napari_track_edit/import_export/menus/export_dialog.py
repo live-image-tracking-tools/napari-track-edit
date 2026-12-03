@@ -250,6 +250,17 @@ class ExportDialog:
             return ExportDialog._export_to_sql(parent, tracks, name, dialog.rebind)
 
         if export_type == "CSV":
+            # CSV has one parent_id per row, so it cannot store merges. Checked
+            # before asking for a file, so that nothing is written.
+            if tracks.has_merges():
+                QMessageBox.warning(
+                    parent,
+                    "Cannot export to CSV",
+                    "These tracks contain merges (nodes with more than one parent), "
+                    "which CSV cannot store. Export to geff instead.",
+                )
+                return False
+
             csv_dialog = QFileDialog(parent, "Save to CSV")
             csv_dialog.setFileMode(QFileDialog.AnyFile)
             csv_dialog.setAcceptMode(QFileDialog.AcceptSave)

@@ -83,6 +83,43 @@ def ask_connect_mode() -> bool | None:
         return None
 
 
+def ask_merge_mode() -> bool | None:
+    """
+    Ask whether existing parents of the selected nodes should be kept as merges or
+    replaced.
+
+    Returns:
+        True to keep them and create merges, False to replace them, and None if the
+        user cancelled.
+    """
+
+    msg = QMessageBox()
+    msg.setWindowTitle("Connect nodes")
+    msg.setTextFormat(Qt.PlainText)
+    msg.setText(
+        "One or more of the selected nodes already has an incoming edge.\n\n"
+        "Merge to keep those edges, so that the node gets more than one parent, or "
+        "replace them by the new edge."
+    )
+    msg.setIconPixmap(QIcon.fromTheme("dialog-question").pixmap(64, 64))
+
+    merge_button = msg.addButton("Merge", QMessageBox.YesRole)
+    replace_button = msg.addButton("Replace", QMessageBox.AcceptRole)
+    msg.addButton("Cancel", QMessageBox.RejectRole)
+
+    msg.setDefaultButton(merge_button)
+
+    msg.exec_()
+    clicked = msg.clickedButton()
+
+    if clicked is merge_button:
+        return True
+    elif clicked is replace_button:
+        return False
+    else:
+        return None
+
+
 def _track_id_button_style(color) -> str:
     """Style a tracklet ID button with the color that tracklet has in the viewer."""
 

@@ -4,11 +4,15 @@ from typing import TYPE_CHECKING
 
 import napari
 from fonticon_fa6 import FA6S
+from qtpy.QtCore import QSignalBlocker, Signal
 from qtpy.QtWidgets import (
+    QCheckBox,
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -155,6 +159,100 @@ class SelectionWidget(QWidget):
         self.tracks_viewer.selected_nodes.add_list(inverted, append=False)
 
 
+class TopologyWidget(QGroupBox):
+    """Controls for the topology limits of the current tracks: whether a node may
+    have more than one parent (merges), and how many children a division may have.
+
+    The limits live on the funtracks Tracks (``max_parents``, ``max_children``) and
+    are saved with the data. The controls refuse a limit that the current tracks
+    already exceed, since that would only block new edits without changing the data.
+    """
+
+    limits_changed = Signal()
+
+    # Spinbox value shown as "unlimited": the minimum, below any real limit
+    _UNLIMITED = 1
+    _MAX_SPIN = 99
+
+    def __init__(self, tracks_viewer: TracksViewer):
+        super().__init__("Topology")
+        self.tracks_viewer = tracks_viewer
+
+        self.allow_merges_box = QCheckBox("Allow merges")
+        self.allow_merges_box.setToolTip(
+            "Allow a node to have more than one parent, so that tracks can merge."
+        )
+        self.allow_merges_box.toggled.connect(self._on_allow_merges)
+
+        self.max_children_spin = QSpinBox()
+        self.max_children_spin.setRange(self._UNLIMITED, self._MAX_SPIN)
+        self.max_children_spin.setSpecialValueText("unlimited")
+        self.max_children_spin.setToolTip(
+            "The maximum number of children of a division."
+        )
+        self.max_children_spin.valueChanged.connect(self._on_max_children)
+
+        layout = QHBoxLayout()
+        layout.addWidget(self.allow_merges_box)
+        layout.addWidget(QLabel("Max children:"))
+        layout.addWidget(self.max_children_spin)
+        self.setLayout(layout)
+
+        self.tracks_viewer.tracks_updated.connect(self._sync_from_tracks)
+        self._sync_from_tracks()
+
+    def _sync_from_tracks(self, *args) -> None:
+        """Show the limits of the current tracks, without writing them back."""
+
+        tracks = self.tracks_viewer.tracks
+        self.setEnabled(tracks is not None)
+        if tracks is None:
+            return
+        max_children = tracks.max_children
+        with (
+            QSignalBlocker(self.allow_merges_box),
+            QSignalBlocker(self.max_children_spin),
+        ):
+            self.allow_merges_box.setChecked(tracks.max_parents != 1)
+            self.max_children_spin.setValue(
+                self._UNLIMITED if max_children is None else max_children
+            )
+
+    def _on_allow_merges(self, checked: bool) -> None:
+        tracks = self.tracks_viewer.tracks
+        if tracks is None:
+            return
+        if not checked and tracks.has_merges():
+            QMessageBox.warning(
+                self,
+                "Cannot disallow merges",
+                "These tracks contain merges. Remove them before disallowing merges.",
+            )
+            self._sync_from_tracks()
+            return
+        tracks.max_parents = None if checked else 1
+        self.limits_changed.emit()
+
+    def _on_max_children(self, value: int) -> None:
+        tracks = self.tracks_viewer.tracks
+        if tracks is None:
+            return
+        limit = None if value == self._UNLIMITED else value
+        if limit is not None:
+            observed = max(tracks.graph_solution.out_degree(), default=0)
+            if observed > limit:
+                QMessageBox.warning(
+                    self,
+                    "Cannot lower the limit",
+                    f"These tracks contain a division with {observed} children. "
+                    "Remove it before lowering the limit.",
+                )
+                self._sync_from_tracks()
+                return
+        tracks.max_children = limit
+        self.limits_changed.emit()
+
+
 class EditingMenu(QWidget):
     def __init__(self, viewer: napari.Viewer):
         super().__init__()
@@ -227,8 +325,9 @@ class EditingMenu(QWidget):
 
         self.set_division_btn = QPushButton("Set/break division [Y]")
         self.set_division_btn.setToolTip(
-            "Select a parent node and its two child nodes to connect them as a "
-            "division, or to break an existing division."
+            "Select a parent node and its child nodes to connect them as a "
+            "division, or to break an existing division. More than two children "
+            "require raising 'Max children' under Topology."
         )
         self.set_division_btn.clicked.connect(self.tracks_viewer.set_division)
         self.set_division_btn.setEnabled(False)
@@ -242,8 +341,12 @@ class EditingMenu(QWidget):
         self.redo_btn = QPushButton("Redo [R]")
         self.redo_btn.clicked.connect(self.tracks_viewer.redo)
 
+        self.topology_widget = TopologyWidget(self.tracks_viewer)
+        self.topology_widget.limits_changed.connect(self.update_buttons)
+
         box_layout.addWidget(node_box)
         box_layout.addWidget(edge_box)
+        box_layout.addWidget(self.topology_widget)
         box_layout.addWidget(self.undo_btn)
         box_layout.addWidget(self.redo_btn)
 
@@ -252,7 +355,7 @@ class EditingMenu(QWidget):
         main_layout = QVBoxLayout()
         main_layout.addWidget(box)
         self.setLayout(main_layout)
-        self.setMaximumHeight(500)
+        self.setMaximumHeight(570)
 
     def update_track_id_color(self):
         """Display track ID value and color"""
@@ -273,7 +376,11 @@ class EditingMenu(QWidget):
         """Set the buttons to enabled/disabled depending on the selected nodes"""
 
         n_selected = len(self.tracks_viewer.selected_nodes)
-        self.set_division_btn.setEnabled(n_selected == 3)
+        tracks = self.tracks_viewer.tracks
+        max_children = tracks.max_children if tracks is not None else 2
+        self.set_division_btn.setEnabled(
+            n_selected >= 3 and (max_children is None or n_selected - 1 <= max_children)
+        )
 
         if n_selected == 0:
             self.delete_node_btn.setEnabled(False)
@@ -326,4 +433,4 @@ class EditingSelectionWidget(QWidget):
         main_layout.addWidget(self.tabs)
         main_layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(main_layout)
-        self.setMaximumHeight(650)
+        self.setMaximumHeight(720)

@@ -113,11 +113,16 @@ def test_extract_sorted_tracks_incomplete_lineage():
 
 
 def _run_get_tracklets(
-    parent_to_children, child_to_parent, node_ids, dividing, track_ids
+    parent_to_children, child_to_parents, node_ids, dividing, track_ids
 ):
+    # single parents may be given as plain ints
+    child_to_parents = {
+        child: parents if isinstance(parents, list) else [parents]
+        for child, parents in child_to_parents.items()
+    }
     return get_tracklets(
         parent_to_children,
-        child_to_parent,
+        child_to_parents,
         node_ids,
         dividing,
         track_ids,
@@ -132,7 +137,7 @@ def test_get_tracklets_linear_chain():
     # 1 -> 2 -> 3, single track_id
     result = _run_get_tracklets(
         parent_to_children={1: [2], 2: [3]},
-        child_to_parent={2: 1, 3: 2},
+        child_to_parents={2: 1, 3: 2},
         node_ids=[1, 2, 3],
         dividing=set(),
         track_ids={1: 0, 2: 0, 3: 0},
@@ -143,7 +148,7 @@ def test_get_tracklets_linear_chain():
 def test_get_tracklets_isolated_nodes():
     result = _run_get_tracklets(
         parent_to_children={},
-        child_to_parent={},
+        child_to_parents={},
         node_ids=[1, 2, 3],
         dividing=set(),
         track_ids={1: 0, 2: 1, 3: 2},
@@ -156,7 +161,7 @@ def test_get_tracklets_division_splits_into_three():
     # Expected tracklets: {1}, {2}, {3}
     result = _run_get_tracklets(
         parent_to_children={1: [2, 3]},
-        child_to_parent={2: 1, 3: 1},
+        child_to_parents={2: 1, 3: 1},
         node_ids=[1, 2, 3],
         dividing={1},
         track_ids={1: 0, 2: 1, 3: 2},
@@ -169,7 +174,7 @@ def test_get_tracklets_division_children_continue():
     # Expected: {1}, {2, 4}, {3, 5}
     result = _run_get_tracklets(
         parent_to_children={1: [2, 3], 2: [4], 3: [5]},
-        child_to_parent={2: 1, 3: 1, 4: 2, 5: 3},
+        child_to_parents={2: 1, 3: 1, 4: 2, 5: 3},
         node_ids=[1, 2, 3, 4, 5],
         dividing={1},
         track_ids={1: 0, 2: 1, 3: 2, 4: 1, 5: 2},
@@ -185,7 +190,7 @@ def test_get_tracklets_track_id_boundary():
     # 1(tk=0) -> 2(tk=0) -> 3(tk=1): BFS must stop at the 2->3 edge.
     result = _run_get_tracklets(
         parent_to_children={1: [2], 2: [3]},
-        child_to_parent={2: 1, 3: 2},
+        child_to_parents={2: 1, 3: 2},
         node_ids=[1, 2, 3],
         dividing=set(),
         track_ids={1: 0, 2: 0, 3: 1},
@@ -197,7 +202,7 @@ def test_get_tracklets_partition_property():
     # Every node appears in exactly one tracklet.
     result = _run_get_tracklets(
         parent_to_children={1: [2, 3], 2: [4]},
-        child_to_parent={2: 1, 3: 1, 4: 2},
+        child_to_parents={2: 1, 3: 1, 4: 2},
         node_ids=[1, 2, 3, 4],
         dividing={1},
         track_ids={1: 0, 2: 1, 3: 2, 4: 1},

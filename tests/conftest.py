@@ -305,6 +305,47 @@ def graph_3d_with_division() -> td.graph.BaseGraph:
     return graph
 
 
+def _points_graph(times: dict[int, int], edges: list[tuple[int, int]]):
+    """A 2D+time graph without segmentation, from {node: time} and edges."""
+    graph = create_empty_graph(node_attributes=["pos"], ndim=3)
+    graph.bulk_add_nodes(
+        nodes=[
+            {"t": t, "pos": [10.0 * node, 10.0 * t], "solution": True}
+            for node, t in times.items()
+        ],
+        indices=list(times),
+    )
+    graph.bulk_add_edges(
+        [{"source_id": s, "target_id": t, "solution": True} for s, t in edges]
+    )
+    return graph
+
+
+@pytest.fixture
+def solution_tracks_2d_with_merge() -> Tracks:
+    """Two tracks that merge, plus an unrelated track.
+
+    1 -> 2 \
+            5 -> 6
+    3 -> 4 /
+    7 -> 8
+    """
+    graph = _points_graph(
+        {1: 0, 2: 1, 3: 0, 4: 1, 5: 2, 6: 3, 7: 0, 8: 1},
+        [(1, 2), (2, 5), (3, 4), (4, 5), (5, 6), (7, 8)],
+    )
+    return Tracks(graph=graph, ndim=3, time_attr="t")
+
+
+@pytest.fixture
+def solution_tracks_2d_with_3way_division() -> Tracks:
+    """One parent dividing into three children: 1 -> 2 -> {3, 4, 5}."""
+    graph = _points_graph(
+        {1: 0, 2: 1, 3: 2, 4: 2, 5: 2}, [(1, 2), (2, 3), (2, 4), (2, 5)]
+    )
+    return Tracks(graph=graph, ndim=3, time_attr="t")
+
+
 @pytest.fixture
 def solution_tracks_2d(graph_2d) -> Tracks:
     """Return a Tracks object wrapping graph_2d."""

@@ -588,10 +588,10 @@ class TestEdgeOperations:
         assert not tracks.graph_solution.has_edge(3, 5)
 
     def test_set_division_without_three_nodes_warns(self, viewer, graph_2d, click_node):
-        """Test set_division warns instead of raising when not exactly 3 nodes are selected.
+        """Test set_division warns instead of raising when fewer than 3 nodes are selected.
 
         Unlike the button, the [Y] keybinding is active whatever the selection is, so
-        set_division must cope with a selection that is not a trio.
+        set_division must cope with a selection that is too small.
         """
         tracks = Tracks(graph=graph_2d, ndim=3, time_attr="t")
         tracks_viewer = TracksViewer.get_instance(viewer)
@@ -606,7 +606,7 @@ class TestEdgeOperations:
                 tracks_viewer.set_division()
 
             warning.assert_called_once()
-            assert "exactly 3 distinct nodes" in warning.call_args[0][2]
+            assert "at least 3 distinct nodes" in warning.call_args[0][2]
 
 
 class TestDisplayModes:

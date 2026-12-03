@@ -907,12 +907,25 @@ class TreePlot(QWidget):
         row_of = pd.Series(np.arange(n), index=self._node_ids)
         parent_rows = row_of.reindex(parent_ids).to_numpy()
         mask = (parent_ids != 0) & ~np.isnan(parent_rows)
-        if not mask.any():
-            return None, None
-
         child_rows = np.nonzero(mask)[0]
         par_rows = parent_rows[mask].astype(np.int64)
+
+        # merges: the edges from the other parents, drawn like any other edge
+        if "other_parent_ids" in df:
+            others = df["other_parent_ids"].to_numpy()
+            merge_rows = [i for i, ids in enumerate(others) if ids]
+            if merge_rows:
+                extra = [(i, p) for i in merge_rows for p in others[i] if p in row_of]
+                if extra:
+                    extra_children, extra_parents = zip(*extra, strict=True)
+                    child_rows = np.concatenate([child_rows, extra_children])
+                    par_rows = np.concatenate(
+                        [par_rows, row_of[list(extra_parents)].to_numpy()]
+                    )
+
         e = len(child_rows)
+        if e == 0:
+            return None, None
 
         edge_pos = np.full((3 * e, 3), np.nan, dtype=np.float32)
         edge_pos[0::3] = self._positions[par_rows]

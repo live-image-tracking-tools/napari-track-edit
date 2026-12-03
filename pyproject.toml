@@ -176,3 +176,7 @@ unfixable = [
 
 [tool.mypy]
 ignore_missing_imports = true
+
+[tool.uv.sources]
+# TODO: drop once funkelab/funtracks#326 (merges and N-way divisions) is released
+funtracks = { git = "https://github.com/funkelab/funtracks", branch = "merges_and_nway_divisions" }

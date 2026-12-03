@@ -16,6 +16,7 @@ The ``Editing`` section of the ``Editing & Selection`` widget contains:
   tracks have a segmentation) to start a new track.
 - ``Edit Node(s)``: ``Delete [D]``, ``Swap [S]``, and ``Merge [H]``.
 - ``Edit Edge(s)``: ``Connect [C]``, ``Break [B]``, and ``Set/break division [Y]``.
+- ``Topology``: ``Allow merges`` and ``Max children``, see :ref:`merges-ndivisions`.
 - ``Undo [Z]`` and ``Redo [R]``.
 
 Buttons are only enabled if the number of selected nodes is valid for that action.
@@ -41,7 +42,8 @@ If the node was connected to a predecessor and a successor, a new skip edge will
 between the predecessor and successor nodes, leaving the remaining track intact.
 If one of the two children of a dividing node is deleted, the nodes of the remaining
 sibling are relabeled to match the track ID of the parent, since the parent no longer
-divides.
+divides. If the node divided into more than two children, the remaining children keep
+their track IDs.
 
 Nodes can also be deleted by erasing their label entirely in the Segmentation layer,
 or by deleting points in the Points layer.
@@ -179,9 +181,10 @@ and it is skipped entirely when you use the keyboard shortcuts, which pick a mod
 Conflicting edges
 ~~~~~~~~~~~~~~~~~
 Connecting nodes can conflict with edges that already exist: the target node may already
-have an incoming edge (a node in a lineage tree cannot have two parents), or the source
-node may already have two children, so that the new edge would create a three-way
-division. In both cases the user is prompted with the question whether the conflicting
+have an incoming edge (by default a node cannot have two parents), or the source
+node may already have as many children as allowed (two by default), so that the new edge
+would create a three-way division. Both limits can be raised, see
+:ref:`merges-ndivisions`. In both cases the user is prompted with the question whether the conflicting
 edges may be broken. If the answer is no, nothing is changed at all.
 
 
@@ -200,9 +203,34 @@ Setting and breaking divisions
 Select three nodes, one parent and two children in a later time point, and click the
 ``Set/break division`` button, or press ``Y``, to connect them as a division. Any
 conflicting edges (other outgoing edges of the parent, and other incoming edges of the
-children) are broken first. If the three nodes already form a division, pressing ``Y``
-breaks it again: the parent is left as a track end point, and both children become the
-start of a new track.
+children, unless merges are allowed) are broken first. If the nodes already form a
+division, pressing ``Y`` breaks it again: the parent is left as a track end point, and
+all children become the start of a new track. If ``Max children`` allows it, you can
+select more than two children to make an N-way division.
+
+.. _merges-ndivisions:
+
+Merges and N-way divisions
+--------------------------
+By default, a node has at most one parent and at most two children. The ``Topology``
+box of the ``Editing`` widget changes these limits for the current tracks:
+
+- ``Allow merges``: a node may have more than one parent, so that tracks can merge.
+- ``Max children``: the maximum number of children of a division, or ``unlimited``.
+
+The limits are saved with the tracks. Tracks loaded from disk that already contain merges
+or divisions into more than two children get their limits raised to match, and the
+limits cannot be lowered below what the tracks contain.
+
+With merges allowed, connecting a node that already has a parent asks whether to
+**Merge** (keep the existing parent, so that the node gets two) or to **Replace** the
+existing parent. A node after a merge starts a new tracklet, just like the children of a
+division, and the lineages of all parents become one lineage. In the lineage view, a
+merging tracklet is placed between its parents, and the arrow key that goes to the
+previous node follows the parent with the lowest tracklet ID.
+
+CSV files store one parent per node, so tracks with merges cannot be exported to CSV.
+Export them to geff instead.
 
 Undoing and redoing actions
 ***************************
