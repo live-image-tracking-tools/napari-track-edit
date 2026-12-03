@@ -27,7 +27,10 @@ from napari_track_edit.import_export.menus.csv_dimension_widget import (
 from napari_track_edit.import_export.menus.csv_import_widget import (
     ImportCSVWidget,
 )
-from napari_track_edit.import_export.menus.geff_import_utils import geff_group_path
+from napari_track_edit.import_export.menus.geff_import_utils import (
+    geff_group_path,
+    geff_segmentation_scale,
+)
 from napari_track_edit.import_export.menus.geff_import_widget import (
     ImportGeffWidget,
 )
@@ -37,6 +40,32 @@ from napari_track_edit.import_export.menus.segmentation_widgets import (
     CSVSegmentationWidget,
     GeffSegmentationWidget,
 )
+
+
+def csv_scale(df, incl_z: bool) -> list[float] | None:
+    """Return the scale stored in the per-axis scale columns that funtracks writes to a CSV.
+
+    Args:
+        df (pd.DataFrame | None): The loaded CSV.
+        incl_z (bool): Whether the data has a z axis.
+
+    Returns:
+        list[float] | None: The scale [t, (z), y, x], or None if the CSV has no
+            (complete, constant) scale columns for these axes.
+    """
+    if df is None:
+        return None
+    axes = ["z", "y", "x"] if incl_z else ["y", "x"]
+    scale = [1.0]
+    for axis in axes:
+        column = f"{axis}_scale"
+        if column not in df.columns:
+            return None
+        values = df[column].dropna().unique()
+        if len(values) != 1:
+            return None
+        scale.append(float(values[0]))
+    return scale
 
 
 class ImportDialog(QDialog):
@@ -137,7 +166,9 @@ class ImportDialog(QDialog):
                     self.df, self.seg, self.incl_z
                 )
                 if self.seg:
-                    self.scale_widget.update(incl_z=self.incl_z)
+                    self.scale_widget.update(
+                        incl_z=self.incl_z, scale=csv_scale(self.df, self.incl_z)
+                    )
             else:
                 self.prop_map_widget.setVisible(False)
                 self.scale_widget.setVisible(False)
@@ -152,6 +183,7 @@ class ImportDialog(QDialog):
                     self.scale_widget.update(
                         dict(self.import_widget.root.attrs.get("geff", {})),
                         incl_z=self.incl_z,
+                        scale=geff_segmentation_scale(self.import_widget.root),
                     )
 
                 self.prop_map_widget.extract_geff_property_fields(
@@ -454,7 +486,7 @@ class ImportDialog(QDialog):
                 self.accept()
         else:
             if self.df is not None:
-                scale = self.scale_widget.get_scale()
+                scale = self.scale_widget.get_scale() if self.seg else None
                 if self.seg:
                     segmentation = self.segmentation_widget.load_segmentation()
                     if segmentation is None:

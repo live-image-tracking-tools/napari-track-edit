@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import napari
+import numpy as np
 from funtracks.data_model import Tracks
 from napari.experimental import link_layers, unlink_layers
+from napari_orthogonal_views.attribute_helpers import get_camera, get_viewbox_size
 
 from napari_track_edit.data_views.views.layers.track_graph import TrackGraph
 from napari_track_edit.data_views.views.layers.track_labels import TrackLabels
@@ -115,12 +117,37 @@ class TracksLayerGroup:
 
     def _refresh(self) -> None:
         """Refresh the tracking layers with new tracks info"""
+        self._sync_scale()
         if self.tracks_layer is not None:
             self.tracks_layer._refresh()
         if self.seg_layer is not None:
             self.seg_layer._refresh()
         if self.points_layer is not None:
             self.points_layer._refresh()
+
+    def _sync_scale(self) -> None:
+        """Sync the layer scales in case tracks.scale was updated.
+
+        The segmentation layer always takes ``tracks.scale``, the points and tracks layers
+        take ``tracks.position_scale``.
+        """
+
+        if self.tracks is None:
+            return
+
+        ones = [1.0] * self.tracks.ndim
+        seg_scale = self.tracks.scale or ones  # if already in world units, use identity
+        position_scale = self.tracks.position_scale or ones
+        for layer, scale in (
+            (self.tracks_layer, position_scale),
+            (self.points_layer, position_scale),
+            (self.seg_layer, seg_scale),
+        ):
+            if layer is None:
+                continue
+            scale = np.asarray(scale, dtype=float)
+            if not np.array_equal(np.asarray(layer.scale, dtype=float), scale):
+                layer.scale = scale
 
     def update_visible(self, visible_nodes: list[int] | str):
         if self.seg_layer is not None:
@@ -137,6 +164,31 @@ class TracksLayerGroup:
                     {self.tracks.get_track_id(node) for node in visible_nodes}
                 )
             self.tracks_layer.update_track_visibility(visible_tracks)
+
+    def _to_world(self, location: list[float]) -> list[float]:
+        """Convert a node location (including time) to world units to use with napari's
+        viewer state (dims.point, camera center)."""
+
+        scale = getattr(self.tracks, "position_scale", None)
+        if scale is None:  # means it is in world units already
+            return [float(c) for c in location]
+        return [float(c) * float(s) for c, s in zip(location, scale, strict=True)]
+
+    def _visible_world_range(self) -> tuple[float, float, float, float]:
+        """World bounds (min_y, max_y, min_x, max_x) of what the canvas is showing."""
+
+        camera = get_camera(self.viewer)
+        viewbox = get_viewbox_size(self.viewer)
+        zoom = camera.zoom
+        center = camera.center
+        half_height = viewbox[0] / zoom / 2
+        half_width = viewbox[1] / zoom / 2
+        return (
+            center[-2] - half_height,
+            center[-2] + half_height,
+            center[-1] - half_width,
+            center[-1] + half_width,
+        )
 
     def center_view(self, node):
         """Adjust the current_step and camera center of the viewer to jump to the node
@@ -160,65 +212,34 @@ class TracksLayerGroup:
         # trailing axes.
         dims = self.tracks_viewer.tracks_dims
 
-        location = self.tracks.get_position(node, incl_time=True)
-
-        # Retrieve the tracks point in the viewer dimensions.
-        # Set dims.point directly with world coordinates, napari will convert the step
-        # indices. Extra leading axes keep their current position.
+        location = self._to_world(
+            self.tracks.get_position(node, incl_time=True)
+        )  # camera needs world units
         point = dims.embed_point(location, self.viewer.dims.point)
         self.viewer.dims.point = point
 
-        # check whether the new coordinates are inside or outside the field of view,
-        # then adjust the camera if needed. The points layer is always in world units,
-        # because it directly reads the scaled coordinates. Therefore, no rescaling
-        # is necessary to compute the camera center.
-        example_layer = self.points_layer
-        corner_coordinates = example_layer.corner_pixels
-
         # check which dimensions are shown, the first dimension is displayed on the
         # x axis, and the second on the y_axis
-        dims_displayed = self.viewer.dims.displayed
-
         # Note: This centering does not work in 3D. What we should do instead is take
         # the view direction vector, start at the point, and move backward along the
         # vector a certain amount to put the point in view.
-        # Note #2: Points already does centering when you add the first point, and it
-        # works in 3D. We can look at that to see what logic they use.
-
-        # self.viewer.dims.displayed_order
+        dims_displayed = self.viewer.dims.displayed
         x_dim = dims_displayed[-1]
         y_dim = dims_displayed[-2]
 
-        # corner_pixels is indexed by the layer's own axes, while dims_displayed indexes
-        # the viewer's, so the displayed axes have to be translated. The points layer
-        # spans exactly the tracks' axes. Rolling or transposing with the napari buttons
-        # can put an axis it does not span (a channel, say) on screen; centering on one
-        # is meaningless, so leave the camera alone rather than indexing corner_pixels
-        # out of bounds.
-        x_layer_dim = dims.to_tracks_axis(x_dim)
-        y_layer_dim = dims.to_tracks_axis(y_dim)
-        if x_layer_dim is None or y_layer_dim is None:
+        # Rolling or transposing with the napari buttons can put an axis the tracks do
+        # not span on screen; centering on one is meaningless, so leave the camera alone.
+        if dims.to_tracks_axis(x_dim) is None or dims.to_tracks_axis(y_dim) is None:
             return
 
-        # find corner pixels for the displayed axes
-        _min_x = corner_coordinates[0][x_layer_dim]
-        _max_x = corner_coordinates[1][x_layer_dim]
-        _min_y = corner_coordinates[0][y_layer_dim]
-        _max_y = corner_coordinates[1][y_layer_dim]
-
-        # check whether the node location falls within the corner spatial range
-        if not (
-            (point[x_dim] > _min_x and point[x_dim] < _max_x)
-            and (point[y_dim] > _min_y and point[y_dim] < _max_y)
-        ):
-            camera_center = self.viewer.camera.center
-
-            # set the center y and x to the center of the node, by using the index
-            # of the currently displayed dimensions
-            self.viewer.camera.center = (
+        # check whether the node location falls within what the canvas is showing,
+        # then adjust the camera if needed
+        _min_y, _max_y, _min_x, _max_x = self._visible_world_range()
+        if not ((_min_x < point[x_dim] < _max_x) and (_min_y < point[y_dim] < _max_y)):
+            camera = get_camera(self.viewer)
+            camera_center = camera.center
+            camera.center = (
                 camera_center[0],
                 point[y_dim],
-                # camera center is calculated in scaled coordinates, and the optional
-                # labels layer is scaled by the layer.scale attribute
                 point[x_dim],
             )

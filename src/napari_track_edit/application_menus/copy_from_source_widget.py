@@ -454,8 +454,12 @@ class CopyFromSourceWidget(QWidget):
 
         point = data[np.flatnonzero(in_frame)[closest]]
         t = int(round(point[lead]))
-        # tracks store positions in world coordinates (see nodes_from_points_list)
+        # the source point in world units, converted to the units the tracks store
+        # their positions in (pixels, unless tracks.position_units is "world")
         position = point[lead + 1 :] * np.asarray(layer.scale[lead + 1 :])
+        position_scale = self.tracks_viewer.tracks.position_scale
+        if position_scale is not None:
+            position = position / np.asarray(position_scale[1:], dtype=float)
         self._add_node(t, position=position)
 
     def _add_node(self, t: int, position: np.ndarray) -> None:

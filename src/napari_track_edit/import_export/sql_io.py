@@ -245,6 +245,7 @@ def tracks_from_sql(path: Path, scale: list[float] | None = None) -> Tracks:
         lineage_attr=described.get("lineage_attr"),
         scale=scale,
         ndim=described.get("ndim"),
+        position_units=_position_units(described),
     )
     return tracks
 
@@ -273,6 +274,7 @@ def rebind_tracks_to_graph(tracks: Tracks, graph: td.graph.BaseGraph) -> Tracks:
         scale=tracks.scale,
         ndim=tracks.ndim,
         features=tracks.features,
+        position_units=tracks.position_units,
     )
 
 
@@ -287,11 +289,20 @@ def _describe(tracks: Tracks) -> dict[str, Any]:
     return {
         "scale": list(tracks.scale) if tracks.scale is not None else None,
         "ndim": tracks.ndim,
+        "position_units": tracks.position_units,
         "time_attr": features.time_key,
         "pos_attr": features.position_key,
         "tracklet_attr": features.tracklet_key,
         "lineage_attr": features.lineage_key,
     }
+
+
+def _position_units(described: dict[str, Any]) -> str:
+    """Whether the database stores node positions in pixel or world units."""
+
+    if not described:
+        return "pixel"
+    return described.get("position_units") or "world"
 
 
 def _sniff_time_attr(graph: td.graph.BaseGraph) -> str:
