@@ -119,6 +119,27 @@ def test_layout_groups_roots_of_one_lineage():
     assert order == [1, 4, 3, 2]
 
 
+def test_layout_diamond_around_merge_lane():
+    """A division whose children merge again is drawn around the merge tracklet's
+    lane, in the middle of the merge tracklet's subtree."""
+    # 1 divides into 2, 3; they merge into 4; 4 -> 5, 6; 5 -> 7, 8; 6 -> 9, 10
+    node_ids = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+    node_to_track_id = {node: node // 10 for node in node_ids}
+    child_to_parents = {
+        20: [10], 30: [10], 40: [20, 30], 50: [40], 60: [40],
+        70: [50], 80: [50], 90: [60], 100: [60],
+    }  # fmt: skip
+    parent_to_children = {
+        10: [20, 30], 20: [40], 30: [40], 40: [50, 60], 50: [70, 80], 60: [90, 100],
+    }  # fmt: skip
+
+    order = get_sorted_track_ids(
+        node_ids, node_to_track_id, child_to_parents, parent_to_children
+    )
+
+    assert order == [7, 5, 8, 2, 1, 4, 3, 9, 6, 10]
+
+
 def test_lineage_tree_follows_merges(solution_tracks_2d_with_merge):
     graph = solution_tracks_2d_with_merge.graph_solution
     # from one parent branch, the other parent branch is reached through the merge

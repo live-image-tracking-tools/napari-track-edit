@@ -911,17 +911,14 @@ class TreePlot(QWidget):
         par_rows = parent_rows[mask].astype(np.int64)
 
         # merges: the edges from the other parents, drawn like any other edge
-        if "other_parent_ids" in df:
-            others = df["other_parent_ids"].to_numpy()
-            merge_rows = [i for i, ids in enumerate(others) if ids]
-            if merge_rows:
-                extra = [(i, p) for i in merge_rows for p in others[i] if p in row_of]
-                if extra:
-                    extra_children, extra_parents = zip(*extra, strict=True)
-                    child_rows = np.concatenate([child_rows, extra_children])
-                    par_rows = np.concatenate(
-                        [par_rows, row_of[list(extra_parents)].to_numpy()]
-                    )
+        others = df.get("other_parent_ids", ())
+        extra = [(i, p) for i, ids in enumerate(others) for p in ids if p in row_of]
+        if extra:
+            extra_children, extra_parents = zip(*extra, strict=True)
+            child_rows = np.concatenate([child_rows, extra_children])
+            par_rows = np.concatenate(
+                [par_rows, row_of[list(extra_parents)].to_numpy()]
+            )
 
         e = len(child_rows)
         if e == 0:

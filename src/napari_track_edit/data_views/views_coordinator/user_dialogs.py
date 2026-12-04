@@ -47,6 +47,38 @@ def confirm_force_operation(message: str) -> tuple[bool, bool]:
         return False, False
 
 
+def _ask_choice(text: str, first: str, second: str) -> bool | None:
+    """
+    Ask a "Connect nodes" question with two choices and a cancel button.
+
+    Returns:
+        True for the first choice (the default), False for the second, and None if
+        the user cancelled.
+    """
+
+    msg = QMessageBox()
+    msg.setWindowTitle("Connect nodes")
+    msg.setTextFormat(Qt.PlainText)
+    msg.setText(text)
+    msg.setIconPixmap(QIcon.fromTheme("dialog-question").pixmap(64, 64))
+
+    first_button = msg.addButton(first, QMessageBox.YesRole)
+    second_button = msg.addButton(second, QMessageBox.AcceptRole)
+    msg.addButton("Cancel", QMessageBox.RejectRole)
+
+    msg.setDefaultButton(first_button)
+
+    msg.exec_()
+    clicked = msg.clickedButton()
+
+    if clicked is first_button:
+        return True
+    elif clicked is second_button:
+        return False
+    else:
+        return None
+
+
 def ask_connect_mode() -> bool | None:
     """
     Ask whether the selected nodes should be connected with divisions or linearly.
@@ -56,31 +88,14 @@ def ask_connect_mode() -> bool | None:
         user cancelled.
     """
 
-    msg = QMessageBox()
-    msg.setWindowTitle("Connect nodes")
-    msg.setTextFormat(Qt.PlainText)
-    msg.setText(
+    divisions = _ask_choice(
         "One or more of the selected nodes already has an outgoing edge.\n\n"
         "Connect with divisions to keep those edges, or connect linearly to break "
-        "them and turn the selection into one linear track."
+        "them and turn the selection into one linear track.",
+        "With divisions [C]",
+        "Linear [Shift+C]",
     )
-    msg.setIconPixmap(QIcon.fromTheme("dialog-question").pixmap(64, 64))
-
-    divisions_button = msg.addButton("With divisions [C]", QMessageBox.YesRole)
-    linear_button = msg.addButton("Linear [Shift+C]", QMessageBox.AcceptRole)
-    msg.addButton("Cancel", QMessageBox.RejectRole)
-
-    msg.setDefaultButton(divisions_button)
-
-    msg.exec_()
-    clicked = msg.clickedButton()
-
-    if clicked is divisions_button:
-        return False
-    elif clicked is linear_button:
-        return True
-    else:
-        return None
+    return None if divisions is None else not divisions
 
 
 def ask_merge_mode() -> bool | None:
@@ -93,31 +108,13 @@ def ask_merge_mode() -> bool | None:
         user cancelled.
     """
 
-    msg = QMessageBox()
-    msg.setWindowTitle("Connect nodes")
-    msg.setTextFormat(Qt.PlainText)
-    msg.setText(
+    return _ask_choice(
         "One or more of the selected nodes already has an incoming edge.\n\n"
         "Merge to keep those edges, so that the node gets more than one parent, or "
-        "replace them by the new edge."
+        "replace them by the new edge.",
+        "Merge",
+        "Replace",
     )
-    msg.setIconPixmap(QIcon.fromTheme("dialog-question").pixmap(64, 64))
-
-    merge_button = msg.addButton("Merge", QMessageBox.YesRole)
-    replace_button = msg.addButton("Replace", QMessageBox.AcceptRole)
-    msg.addButton("Cancel", QMessageBox.RejectRole)
-
-    msg.setDefaultButton(merge_button)
-
-    msg.exec_()
-    clicked = msg.clickedButton()
-
-    if clicked is merge_button:
-        return True
-    elif clicked is replace_button:
-        return False
-    else:
-        return None
 
 
 def _track_id_button_style(color) -> str:

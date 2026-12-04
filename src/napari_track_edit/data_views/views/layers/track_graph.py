@@ -80,10 +80,8 @@ def update_napari_tracks(
     napari_data[:, 1] = times_arr
     napari_data[:, 2:] = positions_arr
 
-    # Build the edges between tracklets: out of divisions (nodes with >= 2 children)
-    # and into merges (nodes with >= 2 parents). The degrees are one batched query
-    # each, and only the branch nodes' neighbors are fetched, so not every edge in
-    # the graph is scanned.
+    # Edges between tracklets: out of divisions and into merges. Only those nodes'
+    # neighbors are fetched, so not every edge in the graph is scanned.
     node_to_track_id = dict(zip(node_ids, track_ids_arr.tolist(), strict=True))
     inter_track_edges: set[tuple[int, int]] = set()
     if node_ids:

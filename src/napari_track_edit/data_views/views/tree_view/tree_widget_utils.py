@@ -52,13 +52,13 @@ def get_tracklets(
             component.add(node)
             preds = child_to_parents.get(node, [])
             # a merge node starts its own tracklet, so it never joins a parent
-            for pred in preds if len(preds) == 1 else []:
-                if (
-                    pred not in visited
-                    and pred not in dividing_node_set
-                    and node_to_track_id.get(pred) == node_to_track_id.get(node)
-                ):
-                    queue.append(pred)
+            if (
+                len(preds) == 1
+                and (pred := preds[0]) not in visited
+                and pred not in dividing_node_set
+                and node_to_track_id.get(pred) == node_to_track_id.get(node)
+            ):
+                queue.append(pred)
             if node not in dividing_node_set:
                 for succ in parent_to_children.get(node, []):
                     if (
@@ -315,12 +315,15 @@ def get_sorted_track_ids(
     The tracklets form a DAG: a merge tracklet has more than one parent tracklet. The
     layout follows each tracklet's primary parent (the one with the lowest tracklet
     id), which turns the DAG into a forest that is laid out in order: half of the
-    children to the left of their parent, half to the right. Two passes keep merges
-    compact:
+    children to the left of their parent, half to the right. Merges are kept compact:
 
     - roots that end up in one lineage through a merge get adjacent lanes;
     - a merge tracklet is put on the side of its primary parent that faces its other
-      parents, so that it sits between them.
+      parents, so that it sits between them;
+    - a diamond (a tracklet divides and all its children merge again into one
+      tracklet) is drawn around the merge tracklet's lane, in the middle of the
+      merge tracklet's subtree, so that none of its edges spans that subtree (a
+      diamond nested in another one is laid out like any other merge).
 
     Without merges, this is the plain tree layout.
 
@@ -373,17 +376,21 @@ def get_sorted_track_ids(
         roots = order_roots_by_prev(prev_axis_order, roots)
     roots = _group_roots_by_lineage(roots, tracklet_parents)
 
-    # First pass: plain in-order layout. Second pass: put each merge tracklet on the
-    # side of its primary parent that faces its other parents.
     merges = {tid: ps for tid, ps in tracklet_parents.items() if len(ps) > 1}
-    x_axis_order = _in_order_layout(roots, children, {})
-    if merges:
+    diamonds = _find_diamonds(merges, tracklet_parents, children)
+    other_merges = {
+        tid: ps for tid, ps in merges.items() if tid not in diamonds.values()
+    }
+    # First pass: plain in-order layout. Second pass: put each other merge tracklet on
+    # the side of its primary parent that faces its other parents.
+    x_axis_order = _in_order_layout(roots, children, {}, diamonds)
+    if other_merges:
         lane = {tid: i for i, tid in enumerate(x_axis_order)}
         to_right = {}
-        for tracklet, parents in merges.items():
+        for tracklet, parents in other_merges.items():
             others = [lane[parent] for parent in parents[1:]]
             to_right[tracklet] = sum(others) / len(others) > lane[parents[0]]
-        x_axis_order = _in_order_layout(roots, children, to_right)
+        x_axis_order = _in_order_layout(roots, children, to_right, diamonds)
 
     return x_axis_order
 
@@ -417,23 +424,69 @@ def _group_roots_by_lineage(
     return [root for grouped in roots_per_group.values() for root in grouped]
 
 
+def _find_diamonds(
+    merges: dict[int, list[int]],
+    tracklet_parents: dict[int, list[int]],
+    children: dict[int, list[int]],
+) -> dict[int, int]:
+    """Find the diamonds: a tracklet whose children all merge into one tracklet, and
+    have no other children. Returns a mapping from the dividing tracklet to the merge
+    tracklet. A diamond whose merge tracklet starts another diamond is left out."""
+
+    dag_children: dict[int, list[int]] = {}
+    for tracklet, parents in tracklet_parents.items():
+        for parent in parents:
+            dag_children.setdefault(parent, []).append(tracklet)
+
+    diamonds = {}
+    for merge, parents in merges.items():
+        if not (top_parents := tracklet_parents[parents[0]]):
+            continue
+        top = top_parents[0]
+        if sorted(children[top]) == sorted(parents) and all(
+            tracklet_parents[parent] == [top] and dag_children[parent] == [merge]
+            for parent in parents
+        ):
+            diamonds[top] = merge
+    return {top: merge for top, merge in diamonds.items() if merge not in diamonds}
+
+
 def _in_order_layout(
-    roots: list[int], children: dict[int, list[int]], to_right: dict[int, bool]
+    roots: list[int],
+    children: dict[int, list[int]],
+    to_right: dict[int, bool],
+    diamonds: dict[int, int],
 ) -> list[int]:
     """Lay out each tree in order: the first half of a tracklet's children to its
     left, the rest to its right (with two children: one on each side). A child in
     ``to_right`` goes to the given side instead (True: right), next to its parent.
 
+    A diamond top (see ``_find_diamonds``) is laid out as its merge tracklet's
+    subtree, where the merge tracklet's lane is replaced by the diamond: the first
+    half of the top's children, the top, the merge tracklet, the other half.
+
     Iterative, since lineages can be deeper than the recursion limit.
     """
 
+    # lanes to put in place of a merge tracklet's own lane
+    substitute: dict[int, list[int]] = {}
+    for top, merge in diamonds.items():
+        branches = children[top]
+        n_left = len(branches) // 2
+        substitute[merge] = [*branches[:n_left], top, merge, *branches[n_left:]]
+
     order: list[int] = []
     for root in roots:
+        # (tracklet, expanded): expanded tracklets only need their lanes added
         stack: list[tuple[int, bool]] = [(root, False)]
         while stack:
             tracklet, expanded = stack.pop()
             if expanded:
-                order.append(tracklet)
+                order.extend(substitute.get(tracklet, [tracklet]))
+                continue
+            if tracklet in diamonds:
+                # the diamond's lanes are added with the merge tracklet's lane
+                stack.append((diamonds[tracklet], False))
                 continue
             kids = children[tracklet]
             rest = [kid for kid in kids if kid not in to_right]

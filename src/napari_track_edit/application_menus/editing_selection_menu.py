@@ -172,7 +172,6 @@ class TopologyWidget(QGroupBox):
 
     # Spinbox value shown as "unlimited": the minimum, below any real limit
     _UNLIMITED = 1
-    _MAX_SPIN = 99
 
     def __init__(self, tracks_viewer: TracksViewer):
         super().__init__("Topology")
@@ -185,7 +184,7 @@ class TopologyWidget(QGroupBox):
         self.allow_merges_box.toggled.connect(self._on_allow_merges)
 
         self.max_children_spin = QSpinBox()
-        self.max_children_spin.setRange(self._UNLIMITED, self._MAX_SPIN)
+        self.max_children_spin.setRange(self._UNLIMITED, 99)
         self.max_children_spin.setSpecialValueText("unlimited")
         self.max_children_spin.setToolTip(
             "The maximum number of children of a division."
