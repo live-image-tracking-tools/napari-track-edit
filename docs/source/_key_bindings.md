@@ -28,7 +28,7 @@ Nodes can be clicked as points or labels in the viewer, as nodes in the Lineage 
 | `C` | Connect the selected nodes into one track, keeping existing outgoing edges as divisions |
 | `Shift` + `C` | Connect the selected nodes into one linear track, breaking existing outgoing edges |
 | `B` | Break the edges between the selected nodes (edges to other nodes are kept) |
-| `Y` | Make or break a division between a parent node and its two children |
+| `Y` | Make or break a division between a parent node and its children |
 | `H` | Merge each set of selected nodes that shares a time point into a single node |
 | `Z` | Undo the last editing action |
 | `R` | Redo the last undone editing action |
