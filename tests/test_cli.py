@@ -3,6 +3,9 @@ import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
+from funtracks.import_export import write_to_geff
+
+from napari_track_edit._nte_app import NTEApp
 
 
 @pytest.mark.parametrize("mode", ["all", "tracking", "editing"])
@@ -81,7 +84,7 @@ def test_main_opens_path_after_startup(tmp_path):
         patch("napari_track_edit.__main__.napari.run"),
         patch("napari_track_edit.__main__.StartupWidget"),
         patch("napari_track_edit.__main__.QTimer") as mock_timer,
-        patch("napari_track_edit.__main__.TracksViewer") as mock_tracks_viewer,
+        patch("napari_track_edit.__main__._open_tracks") as mock_open_tracks,
         patch.object(sys, "argv", ["prog", str(tmp_path)]),
     ):
         from napari_track_edit.__main__ import main
@@ -89,16 +92,37 @@ def test_main_opens_path_after_startup(tmp_path):
         main()
 
         mock_timer.singleShot.assert_called_once()
+        mock_open_tracks.assert_not_called()
         _, callback = mock_timer.singleShot.call_args.args
         callback()
 
-    tracks_viewer = mock_tracks_viewer.get_instance.return_value
-    tracks_viewer.tracks_list.load_tracks_from_path.assert_called_once_with(
-        tmp_path.resolve()
-    )
-    tracks_viewer.menu_manager.set_foreground_tabs.assert_called_once_with(
-        ["Tracks List"]
-    )
+    mock_open_tracks.assert_called_once_with(viewer, tmp_path.resolve())
+
+
+def test_open_tracks_loads_geff(make_napari_viewer, solution_tracks_2d, tmp_path):
+    """_open_tracks loads the store and brings the Tracks List tab forward.
+
+    Runs against a real viewer and app on purpose: a mocked one accepts any
+    attribute, which is how a lookup of `menu_manager` on the wrong object went
+    unnoticed.
+    """
+    from napari_track_edit.__main__ import _open_tracks
+
+    geff_path = tmp_path / "saved_tracks.geff"
+    write_to_geff(solution_tracks_2d, geff_path)
+    viewer = make_napari_viewer()
+    app = NTEApp.get_instance(viewer)
+
+    with patch.object(
+        app.menu_manager,
+        "set_foreground_tabs",
+        wraps=app.menu_manager.set_foreground_tabs,
+    ) as set_foreground_tabs:
+        _open_tracks(viewer, geff_path)
+
+    set_foreground_tabs.assert_called_once_with(["Tracks List"])
+    assert app.tracks_list.tracks_list.count() == 1
+    assert app.tracks_viewer.tracks is not None
 
 
 def test_main_without_path_loads_nothing():
