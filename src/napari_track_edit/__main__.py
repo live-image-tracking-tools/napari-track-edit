@@ -7,8 +7,8 @@ from pathlib import Path
 import napari
 from qtpy.QtCore import QTimer
 
+from napari_track_edit._nte_app import NTEApp
 from napari_track_edit.application_menus.main_app import StartupWidget
-from napari_track_edit.data_views.views_coordinator.tracks_viewer import TracksViewer
 
 LOG_FORMAT = "%(asctime)s [%(filename)s:%(lineno)d] %(levelname)-8s %(message)s"
 
@@ -53,9 +53,9 @@ def _open_tracks(viewer: napari.Viewer, path: Path) -> None:
     Scheduled after StartupWidget's own deferred setup, so it overrides the
     default foreground tab and any import dialog opens over a finished window.
     """
-    tracks_viewer = TracksViewer.get_instance(viewer)
-    tracks_viewer.menu_manager.set_foreground_tabs(["Tracks List"])
-    tracks_viewer.tracks_list.load_tracks_from_path(path)
+    app = NTEApp.get_instance(viewer)
+    app.menu_manager.set_foreground_tabs(["Tracks List"])
+    app.tracks_list.load_tracks_from_path(path)
 
 
 def main():
