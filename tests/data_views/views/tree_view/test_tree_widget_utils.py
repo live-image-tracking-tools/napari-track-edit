@@ -4,7 +4,6 @@ import polars as pl
 from funtracks.annotators import TrackAnnotator
 from funtracks.data_model import Tracks
 from funtracks.features import Feature
-from funtracks.user_actions import UserDeleteEdge, UserDeleteNodes
 from funtracks.utils.tracksdata_utils import create_empty_graph
 
 from napari_track_edit.data_views.colormap import TrackColormap
@@ -15,68 +14,6 @@ from napari_track_edit.data_views.views.tree_view.tree_widget_utils import (
     get_tracklets,
     order_roots_by_prev,
 )
-
-
-def _normalize(df: pd.DataFrame) -> pd.DataFrame:
-    """Make a track_df comparable: stable row order, hashable color/state cells."""
-    df = df.sort_values("node_id").reset_index(drop=True)
-    df = df.copy()
-    df["color"] = df["color"].apply(lambda c: tuple(np.asarray(c).tolist()))
-    df["state"] = df["state"].astype(str)
-    return df[sorted(df.columns)]
-
-
-def _assert_reuse_matches_full(tracks, colormap, prev_attrs, prev_axis):
-    """The cached-attr reuse path must produce the same track_df as a full fetch."""
-    reuse_df, reuse_axis, _ = extract_sorted_tracks(
-        tracks, colormap, prev_axis, cached_node_attrs=prev_attrs
-    )
-    full_df, full_axis, _ = extract_sorted_tracks(
-        tracks, colormap, prev_axis, cached_node_attrs=None
-    )
-    pd.testing.assert_frame_equal(_normalize(reuse_df), _normalize(full_df))
-    assert reuse_axis == full_axis
-
-
-def test_extract_sorted_tracks_attr_reuse_equivalence(solution_tracks_2d):
-    """Reusing cached node attributes (refetching only tracklet_id) must yield the
-    exact same dataframe as a full fetch, for a no-op, a plain delete, a
-    division-adjacent delete (relabels a tracklet), and an edge delete."""
-    tracks = solution_tracks_2d
-    colormap = TrackColormap()
-    colormap.set_tracks(tracks)
-
-    # Full build → cache the node attributes.
-    _, axis, attrs = extract_sorted_tracks(tracks, colormap)
-
-    # (a) no edit: cache == current node set
-    _assert_reuse_matches_full(tracks, colormap, attrs, axis)
-
-    # (b) delete a child node at the division (relabels the sibling's tracklet, so
-    # the tracklet_id refetch must reflect the change)
-    UserDeleteNodes(tracks, nodes=[2])
-    _assert_reuse_matches_full(tracks, colormap, attrs, axis)
-
-
-def test_extract_sorted_tracks_attr_reuse_after_edge_delete(solution_tracks_2d):
-    """Deleting an edge changes tracklet structure; the tracklet refetch in the reuse
-    path must capture it so the result matches a full fetch."""
-    import tracksdata as td
-
-    tracks = solution_tracks_2d
-    colormap = TrackColormap()
-    colormap.set_tracks(tracks)
-    _, axis, attrs = extract_sorted_tracks(tracks, colormap)
-
-    # delete the edge from the division parent (1) to child (3)
-    edge_df = tracks.graph.edge_attrs(
-        attr_keys=[td.DEFAULT_ATTR_KEYS.EDGE_SOURCE, td.DEFAULT_ATTR_KEYS.EDGE_TARGET]
-    )
-    src = edge_df[td.DEFAULT_ATTR_KEYS.EDGE_SOURCE].to_list()
-    tgt = edge_df[td.DEFAULT_ATTR_KEYS.EDGE_TARGET].to_list()
-    UserDeleteEdge(tracks, (int(src[0]), int(tgt[0])))
-
-    _assert_reuse_matches_full(tracks, colormap, attrs, axis)
 
 
 def test_track_df(solution_tracks_2d):
@@ -100,7 +37,7 @@ def test_track_df(solution_tracks_2d):
     colormap = TrackColormap()
     colormap.set_tracks(tracks)
 
-    track_df, _, _ = extract_sorted_tracks(tracks, colormap)
+    track_df, _ = extract_sorted_tracks(tracks, colormap)
     assert isinstance(track_df, pd.DataFrame)
     assert track_df.loc[track_df["node_id"] == 1, "custom_attr"].values[0] == 10
     assert track_df.loc[track_df["node_id"] == 2, "custom_attr"].values[0] == 0
@@ -165,7 +102,7 @@ def test_extract_sorted_tracks_incomplete_lineage():
 
     colormap = TrackColormap()
     colormap.set_tracks(tracks)
-    track_df, _, _ = extract_sorted_tracks(tracks, colormap)
+    track_df, _ = extract_sorted_tracks(tracks, colormap)
 
     # C (node 3) must be in its own tracklet with track_id=2, not merged into A+B (track_id=1)
     node_c_track_id = track_df.loc[track_df["node_id"] == 3, "track_id"].values[0]
@@ -271,43 +208,6 @@ def test_get_tracklets_partition_property():
     all_nodes = [n for t in result for n in t]
     assert sorted(all_nodes) == [1, 2, 3, 4]
     assert len(all_nodes) == len(set(all_nodes))
-
-
-def test_extract_sorted_tracks_cache_ignored_when_feature_set_changes(
-    solution_tracks_2d,
-):
-    """Enabling a feature must not reuse a cache that predates it.
-
-    Enabling or disabling a feature changes which columns the dataframe needs,
-    but goes through no action, so nothing marks the cache stale. Reusing it
-    then raised ColumnNotFoundError for the new column. The guard is on the
-    column set, so it covers enable, disable and re-enable alike.
-    """
-    tracks = solution_tracks_2d
-    colormap = TrackColormap()
-    colormap.set_tracks(tracks)
-
-    _, axis, attrs = extract_sorted_tracks(tracks, colormap)
-
-    # A feature that was not in the frame the cache was built from.
-    tracks.graph.add_node_attr_key("extra_attr", default_value=0, dtype=pl.Int64)
-    tracks.features["extra_attr"] = Feature(
-        feature_type="node", value_type="int", num_values=1
-    )
-
-    # Must fall back to a full fetch rather than raise.
-    df, _, new_attrs = extract_sorted_tracks(
-        tracks, colormap, axis, cached_node_attrs=attrs
-    )
-    assert "extra_attr" in df.columns
-    assert "extra_attr" in new_attrs.columns
-
-    # And the other direction: dropping the feature again also invalidates.
-    del tracks.features["extra_attr"]
-    df_after, _, _ = extract_sorted_tracks(
-        tracks, colormap, axis, cached_node_attrs=new_attrs
-    )
-    assert "extra_attr" not in df_after.columns
 
 
 def test_get_sorted_track_ids_handles_tracklet_id_zero():
