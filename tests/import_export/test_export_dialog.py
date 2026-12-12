@@ -270,6 +270,35 @@ def test_export_csv_no_seg(
     assert "1" in content
 
 
+def test_export_csv_with_merges_warns(
+    solution_tracks_2d_with_merge,
+    fake_parent,
+    tmp_path,
+    colormap,
+    accept_type_dialog,
+    mock_file_dialog,
+):
+    """CSV cannot store merges: the export warns and writes nothing."""
+    csv_file = tmp_path / "tracks.csv"
+    accept_type_dialog(lambda dialog: dialog.export_type_combo.setCurrentText("CSV"))
+
+    with (
+        mock_file_dialog(csv_file) as file_dialog,
+        patch(
+            "napari_track_edit.import_export.menus.export_dialog.QMessageBox.warning"
+        ) as warning,
+    ):
+        result = ExportDialog.show_export_dialog(
+            fake_parent, solution_tracks_2d_with_merge, name="G", colormap=colormap
+        )
+
+    assert result is False
+    warning.assert_called_once()
+    assert "merges" in warning.call_args[0][2]
+    file_dialog.assert_not_called()  # not even asked for a file
+    assert not csv_file.exists()
+
+
 def test_export_csv_with_seg_zarr(
     solution_tracks_2d,
     fake_parent,

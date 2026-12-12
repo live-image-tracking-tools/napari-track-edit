@@ -360,16 +360,11 @@ class TrackPoints(ZOnlyPoints):
         return self.tracks_viewer.colormap.get_colors(np.asarray(nodes))
 
     def get_symbols(self, tracks: Tracks, symbolmap: dict[NodeType, str]) -> list[str]:
-        statemap = {
-            0: NodeType.END,
-            1: NodeType.CONTINUE,
-            2: NodeType.SPLIT,
-        }
-        symbols = [
-            symbolmap[statemap[degree]]
+        statemap = {0: NodeType.END, 1: NodeType.CONTINUE}
+        return [
+            symbolmap[statemap.get(degree, NodeType.SPLIT)]
             for degree in tracks.graph_solution.out_degree(self.nodes)
         ]
-        return symbols
 
     def update_point_outline(self, visible_nodes: list[int] | str) -> None:
         """Update the outline color of the selected points and visibility according to
