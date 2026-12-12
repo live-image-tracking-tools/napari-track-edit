@@ -1,5 +1,7 @@
+import numpy as np
 import pandas as pd
 import polars as pl
+import pytest
 from funtracks.annotators import TrackAnnotator
 from funtracks.data_model import Tracks
 from funtracks.features import Feature
@@ -9,7 +11,9 @@ from napari_track_edit.data_views.colormap import TrackColormap
 from napari_track_edit.data_views.views.tree_view.tree_widget_utils import (
     extract_sorted_tracks,
     get_features_from_tracks,
+    get_sorted_track_ids,
     get_tracklets,
+    order_roots_by_prev,
 )
 
 
@@ -205,3 +209,122 @@ def test_get_tracklets_partition_property():
     all_nodes = [n for t in result for n in t]
     assert sorted(all_nodes) == [1, 2, 3, 4]
     assert len(all_nodes) == len(set(all_nodes))
+
+
+def test_get_sorted_track_ids_handles_tracklet_id_zero():
+    """Track ids numbered from 0 must order normally, not hang.
+
+    0 used to double as the "no parent" sentinel, so a tracklet numbered 0 was
+    its own parent and the traversal never terminated. That input is reachable
+    in normal use: CSV and geff files commonly number tracks from 0, and
+    funtracks adopts ids already on the graph rather than renumbering them.
+    """
+    # 0 -> 1, plus an unrelated root 2. Node ids differ from track ids so a
+    # mix-up cannot pass.
+    order = get_sorted_track_ids(
+        node_ids=[10, 11, 12],
+        node_to_track_id={10: 0, 11: 1, 12: 2},
+        child_to_parent={11: 10},
+        parent_to_children={10: [11]},
+    )
+    assert sorted(order) == [0, 1, 2]
+    # The daughter sits beside its parent, and the unrelated root stays separate.
+    assert order.index(1) == order.index(0) - 1
+
+
+def _reference_sorted_track_ids(
+    tracklet_to_parent_tracklet: dict[int, int],
+    roots: list[int],
+) -> list[int]:
+    """The pre-optimisation ordering algorithm, kept as a test oracle.
+
+    Quadratic in the number of tracklets - it rescans the parent mapping for
+    every tracklet and calls list.index() inside insert() - which is why
+    get_sorted_track_ids no longer works this way. Preserved verbatim so the
+    replacement is checked against it rather than against hand-written
+    expectations, which would only cover the cases someone thought of.
+    """
+    x_axis_order = list(roots)
+    while len(roots) > 0:
+        children_list = []
+        for tracklet_id in roots:
+            children = [
+                tid
+                for tid, ptid in tracklet_to_parent_tracklet.items()
+                if ptid == tracklet_id
+            ]
+            for i, child in enumerate(children):
+                children_list.append(child)
+                x_axis_order.insert(x_axis_order.index(tracklet_id) + i, child)
+        roots = children_list
+    return x_axis_order
+
+
+def _build_forest(rng, n_tracklets: int, max_children: int = 2):
+    """A random forest of tracklets, as nodes carrying one tracklet each.
+
+    Node ids and tracklet ids are deliberately different numbers so a mix-up
+    between the two cannot pass. Tracklet ids start at 1 because the *oracle*
+    below cannot handle 0 - it uses 0 as its "no parent" sentinel and would
+    never terminate. get_sorted_track_ids itself handles 0 fine, which
+    test_get_sorted_track_ids_handles_tracklet_id_zero covers separately.
+    """
+    parent_of = {}
+    for tracklet in range(1, n_tracklets + 1):
+        # Only earlier tracklets may be parents, so the result is acyclic.
+        candidates = [
+            other
+            for other in range(1, tracklet)
+            if sum(1 for p in parent_of.values() if p == other) < max_children
+        ]
+        parent_of[tracklet] = int(rng.choice(candidates)) if candidates else 0
+
+    node_of_tracklet = {tracklet: 1000 + tracklet for tracklet in parent_of}
+    node_to_track_id = {node: t for t, node in node_of_tracklet.items()}
+    child_to_parent = {
+        node_of_tracklet[t]: node_of_tracklet[p] for t, p in parent_of.items() if p != 0
+    }
+    parent_to_children: dict[int, list[int]] = {}
+    for child, parent in child_to_parent.items():
+        parent_to_children.setdefault(parent, []).append(child)
+
+    return {
+        "node_ids": list(node_to_track_id),
+        "node_to_track_id": node_to_track_id,
+        "child_to_parent": child_to_parent,
+        "parent_to_children": parent_to_children,
+    }, parent_of
+
+
+def test_get_sorted_track_ids_matches_the_previous_algorithm():
+    """The ordering must be identical to the quadratic version it replaced.
+
+    That order is the tree's vertical layout, so a different-but-plausible one
+    would be a silent visual regression. Checked over random forests rather
+    than a fixed example.
+    """
+    rng = np.random.default_rng(0)
+    for trial in range(40):
+        kwargs, parent_of = _build_forest(rng, n_tracklets=int(rng.integers(1, 25)))
+        got = get_sorted_track_ids(**kwargs)
+
+        roots = sorted([t for t, p in parent_of.items() if p == 0])
+        expected = _reference_sorted_track_ids(dict(parent_of), list(roots))
+
+        assert got == expected, f"trial {trial}: {got} != {expected}"
+
+
+@pytest.mark.parametrize("parent, first, second", [(10, 20, 30), (0, 1, 2)])
+def test_get_sorted_track_ids_places_parent_between_daughters(parent, first, second):
+    """A division puts the parent between its two daughters, 0-based ids included."""
+    assert get_sorted_track_ids(
+        node_ids=[101, 102, 103],
+        node_to_track_id={101: parent, 102: first, 103: second},
+        child_to_parent={102: 101, 103: 101},
+        parent_to_children={101: [102, 103]},
+    ) == [first, parent, second]
+
+
+def test_order_roots_by_prev_keeps_all_roots():
+    """Roots absent from the previous order are inserted, never dropped."""
+    assert order_roots_by_prev([5, 3, 1], [1, 3, 4, 5]) == [5, 3, 4, 1]

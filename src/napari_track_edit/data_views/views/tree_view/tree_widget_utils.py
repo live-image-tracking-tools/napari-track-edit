@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 from typing import Any
 
 import pandas as pd
@@ -10,6 +11,10 @@ from tracksdata.constants import DEFAULT_ATTR_KEYS
 
 from napari_track_edit.data_views.colormap import TrackColormap
 from napari_track_edit.data_views.node_type import NodeType
+
+# Marks a tracklet without a parent in get_sorted_track_ids. An object rather than a
+# number, because any number, 0 included, can be a real tracklet id.
+_NO_PARENT = object()
 
 
 def get_tracklets(
@@ -70,7 +75,7 @@ def extract_sorted_tracks(
     tracks: Tracks,
     colormap: TrackColormap,
     prev_axis_order: list[int] | None = None,
-) -> pd.DataFrame | None:
+) -> tuple[pd.DataFrame, list[int]] | None:
     """
     Extract the information of individual tracks required for constructing the tree
     plot.
@@ -84,10 +89,10 @@ def extract_sorted_tracks(
         prev_axis_order (list[int], Optional). The previous axis order.
 
     Returns:
-        pd.DataFrame | None: data frame with all the information needed to
-        construct the tree plot. Columns are: 't', 'node_id', 'track_id',
-        'color', 'x', 'y', ('z'), 'index', 'parent_id', 'parent_track_id',
-        'state', 'symbol', and 'x_axis_pos'
+        tuple | None: (dataframe, x_axis_order). The dataframe has all the
+        information to construct the tree plot (columns: 't', 'node_id', 'track_id',
+        'color', 'x', 'y', ('z'), 'parent_id', 'parent_track_id', 'state', 'symbol',
+        'x_axis_pos').
     """
 
     if tracks is None or tracks.graph_solution is None:
@@ -116,11 +121,9 @@ def extract_sorted_tracks(
     node_to_track_id = dict(
         zip(node_ids_list, df_attrs[tracklet_key].to_list(), strict=True)
     )
+    # Feature values per column, indexed by node row (see node_to_row).
     feat_cols = {key: df_attrs[key].to_list() for key in node_feature_keys}
-    node_to_feat = {
-        node: {key: feat_cols[key][i] for key in node_feature_keys}
-        for i, node in enumerate(node_ids_list)
-    }
+    node_to_row = {node: i for i, node in enumerate(node_ids_list)}
 
     # Batch-fetch all edges in one query and build adjacency maps.
     # This replaces all per-node predecessors/successors/in_degree/out_degree calls.
@@ -136,18 +139,17 @@ def extract_sorted_tracks(
         parent_to_children.setdefault(src, []).append(tgt)
 
     track_list = []
-    parent_mapping = []
 
     # Identify parent nodes (nodes with more than one child) and end nodes
-    parent_nodes = [n for n in node_ids_list if len(parent_to_children.get(n, [])) > 1]
-    end_nodes = [n for n in node_ids_list if n not in parent_to_children]
+    parent_nodes = {n for n in node_ids_list if len(parent_to_children.get(n, [])) > 1}
+    end_nodes = {n for n in node_ids_list if n not in parent_to_children}
 
     # BFS to collect tracklets, cutting edges at division (parent) nodes
     tracklets = get_tracklets(
         parent_to_children,
         child_to_parent,
         node_ids_list,
-        set(parent_nodes),
+        parent_nodes,
         node_to_track_id,
     )
 
@@ -159,6 +161,19 @@ def extract_sorted_tracks(
     node_to_color = dict(
         zip(node_ids_list, colormap.get_colors(node_ids_list) * 255, strict=True)
     )
+
+    # Per-feature display metadata, read once rather than per node.
+    node_features_meta = []
+    for feature_key in node_feature_keys:
+        feature = tracks.features[feature_key]
+        node_features_meta.append(
+            (
+                feature_key,
+                feature.get("display_name", feature_key),
+                feature.get("value_names", None),
+                feature.get("num_values", 1),
+            )
+        )
 
     for node_set in tracklets:
         # Sort nodes in each tracklet by time using the precomputed dict
@@ -189,15 +204,14 @@ def extract_sorted_tracks(
                 "symbol": symbol,
             }
 
-            for feature_key, feature in tracks.features.items():
-                if feature.get("feature_type") == "edge":
-                    continue
-                if feature_key not in node_to_feat[node]:
-                    continue
-                display_name = feature.get("display_name", feature_key)
-                value_names = feature.get("value_names", None)
-                val = node_to_feat[node][feature_key]
-                num_values = feature.get("num_values", 1)
+            row = node_to_row[node]
+            for (
+                feature_key,
+                display_name,
+                value_names,
+                num_values,
+            ) in node_features_meta:
+                val = feat_cols[feature_key][row]
                 if num_values > 1:
                     for i in range(num_values):
                         v = val[i]
@@ -230,10 +244,6 @@ def extract_sorted_tracks(
 
             track_list.append(track_dict)
 
-        parent_mapping.append(
-            {"track_id": track_id, "parent_track_id": parent_track_id, "node_id": node}
-        )
-
     x_axis_order = get_sorted_track_ids(
         node_ids_list,
         node_to_track_id,
@@ -242,8 +252,9 @@ def extract_sorted_tracks(
         prev_axis_order,
     )
 
+    x_axis_pos_by_track = {tid: i for i, tid in enumerate(x_axis_order)}
     for node in track_list:
-        node["x_axis_pos"] = x_axis_order.index(node["track_id"])
+        node["x_axis_pos"] = x_axis_pos_by_track[node["track_id"]]
 
     df = pd.DataFrame(track_list)
     return df, x_axis_order
@@ -271,8 +282,9 @@ def order_roots_by_prev(prev_axis_order: list[int], roots: list[int]) -> list[in
         list[int]: sorted list of root nodes.
     """
 
-    roots_in_prev = [r for r in prev_axis_order if r in roots]
-    missing = sorted(set(roots) - set(roots_in_prev))
+    root_set = set(roots)
+    roots_in_prev = [r for r in prev_axis_order if r in root_set]
+    missing = sorted(root_set - set(roots_in_prev))
 
     for r in missing:
         # find the index of the rightmost smaller element in roots_in_prev
@@ -308,50 +320,60 @@ def get_sorted_track_ids(
 
     # Topological sort via Kahn's algorithm (BFS from roots)
     in_degree = {n: (1 if n in child_to_parent else 0) for n in node_ids}
-    queue = [n for n, d in in_degree.items() if d == 0]
+    queue = deque(n for n, d in in_degree.items() if d == 0)
     topo_order = []
     while queue:
-        node = queue.pop(0)
+        node = queue.popleft()
         topo_order.append(node)
         for succ in parent_to_children.get(node, []):
             in_degree[succ] -= 1
             if in_degree[succ] == 0:
                 queue.append(succ)
 
-    # Create tracklet_id to parent_tracklet_id mapping (0 if tracklet has no parent)
+    # Create tracklet_id to parent_tracklet_id mapping (_NO_PARENT for roots)
     tracklet_to_parent_tracklet = {}
     for node in topo_order:
         tracklet = node_to_track_id[node]
         if tracklet in tracklet_to_parent_tracklet:
             continue
         parent_id = child_to_parent.get(node)
-        parent_tracklet_id = node_to_track_id[parent_id] if parent_id is not None else 0
+        parent_tracklet_id = (
+            node_to_track_id[parent_id] if parent_id is not None else _NO_PARENT
+        )
         tracklet_to_parent_tracklet[tracklet] = parent_tracklet_id
 
     # Final sorted order of roots
     roots = sorted(
-        [tid for tid, ptid in tracklet_to_parent_tracklet.items() if ptid == 0]
+        tid for tid, ptid in tracklet_to_parent_tracklet.items() if ptid is _NO_PARENT
     )
 
     # Optionally sort roots according to their position in prev_axis_order
     if prev_axis_order is not None:
         roots = order_roots_by_prev(prev_axis_order, roots)
 
-    x_axis_order = list(roots)
+    # Children of each tracklet, in the order they appear in the parent mapping.
+    children_by_parent: dict[int, list[int]] = {}
+    for tid, ptid in tracklet_to_parent_tracklet.items():
+        children_by_parent.setdefault(ptid, []).append(tid)
 
-    # Find the children of each of the starting points, and work down the tree.
-    while len(roots) > 0:
-        children_list = []
-        for tracklet_id in roots:
-            children = [
-                tid
-                for tid, ptid in tracklet_to_parent_tracklet.items()
-                if ptid == tracklet_id
-            ]
-            for i, child in enumerate(children):
-                [children_list.append(child)]
-                x_axis_order.insert(x_axis_order.index(tracklet_id) + i, child)
-        roots = children_list
+    # Depth-first traversal that emits, for each tracklet, the subtree of its first
+    # daughter, the tracklet itself, then the subtrees of its other daughters, so
+    # every tracklet sits between its daughters. Iterative, because a lineage can be
+    # deeper than the recursion limit.
+    x_axis_order: list[Any] = []
+    stack: list[tuple[bool, Any]] = [(True, root) for root in reversed(roots)]
+    while stack:
+        expand, tracklet_id = stack.pop()
+        children = children_by_parent.get(tracklet_id, []) if expand else []
+        if not children:
+            x_axis_order.append(tracklet_id)
+            continue
+        # Pushed in reverse, so they pop in order: first daughter, this tracklet,
+        # then the remaining daughters.
+        for child in reversed(children[1:]):
+            stack.append((True, child))
+        stack.append((False, tracklet_id))
+        stack.append((True, children[0]))
 
     return x_axis_order
 
