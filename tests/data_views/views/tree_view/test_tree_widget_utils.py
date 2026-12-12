@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import polars as pl
+import pytest
 from funtracks.annotators import TrackAnnotator
 from funtracks.data_model import Tracks
 from funtracks.features import Feature
@@ -231,16 +232,6 @@ def test_get_sorted_track_ids_handles_tracklet_id_zero():
     assert order.index(1) == order.index(0) - 1
 
 
-def test_get_sorted_track_ids_zero_based_division():
-    """A division among 0-based ids puts the parent between its daughters."""
-    assert get_sorted_track_ids(
-        node_ids=[10, 11, 12],
-        node_to_track_id={10: 0, 11: 1, 12: 2},
-        child_to_parent={11: 10, 12: 10},
-        parent_to_children={10: [11, 12]},
-    ) == [1, 0, 2]
-
-
 def _reference_sorted_track_ids(
     tracklet_to_parent_tracklet: dict[int, int],
     roots: list[int],
@@ -323,21 +314,15 @@ def test_get_sorted_track_ids_matches_the_previous_algorithm():
         assert got == expected, f"trial {trial}: {got} != {expected}"
 
 
-def test_get_sorted_track_ids_places_parent_between_daughters():
-    """A division puts the parent between its two daughters."""
+@pytest.mark.parametrize("parent, first, second", [(10, 20, 30), (0, 1, 2)])
+def test_get_sorted_track_ids_places_parent_between_daughters(parent, first, second):
+    """A division puts the parent between its two daughters, 0-based ids included."""
     assert get_sorted_track_ids(
-        node_ids=[1, 2, 3],
-        node_to_track_id={1: 10, 2: 20, 3: 30},
-        child_to_parent={2: 1, 3: 1},
-        parent_to_children={1: [2, 3]},
-    ) == [20, 10, 30]
-
-
-def test_get_sorted_track_ids_keeps_every_tracklet_once():
-    rng = np.random.default_rng(7)
-    kwargs, _ = _build_forest(rng, n_tracklets=60)
-    order = get_sorted_track_ids(**kwargs)
-    assert sorted(order) == sorted(set(kwargs["node_to_track_id"].values()))
+        node_ids=[101, 102, 103],
+        node_to_track_id={101: parent, 102: first, 103: second},
+        child_to_parent={102: 101, 103: 101},
+        parent_to_children={101: [102, 103]},
+    ) == [first, parent, second]
 
 
 def test_order_roots_by_prev_keeps_all_roots():
