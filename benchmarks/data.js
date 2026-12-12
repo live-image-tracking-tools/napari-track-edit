@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797022622926,
+  "lastUpdate": 1797055686618,
   "repoUrl": "https://github.com/live-image-tracking-tools/napari-track-edit",
   "entries": {
     "motile_tracker benchmarks (pytest-benchmark)": [
@@ -9562,6 +9562,135 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.5925596654817504",
             "extra": "mean: 1.0537721329999954 sec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "45037215+TeunHuijben@users.noreply.github.com",
+            "name": "Teun Huijben",
+            "username": "TeunHuijben"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e51d8a436a4872039c2d053ff0ec94ae446a699",
+          "message": "Merge pull request #514 from live-image-tracking-tools/speedup-extract-tracks\n\nSpeedup extract tracks",
+          "timestamp": "2026-12-11T22:04:47-08:00",
+          "tree_id": "f353391491322a3c59159aaeb5795c58ea93963f",
+          "url": "https://github.com/live-image-tracking-tools/napari-track-edit/commit/2e51d8a436a4872039c2d053ff0ec94ae446a699"
+        },
+        "date": 1797055685665,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/bench_data_model.py::test_extract_sorted_tracks[large]",
+            "value": 4.118622664431571,
+            "unit": "iter/sec",
+            "range": "stddev: 0.15353749930008512",
+            "extra": "mean: 242.79961566666466 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_add_tracks[large]",
+            "value": 0.6757196724836202,
+            "unit": "iter/sec",
+            "range": "stddev: 1.3144495597606374",
+            "extra": "mean: 1.4799036356666686 sec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_click_node_treeview[large]",
+            "value": 9.09816498776652,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0014401829782720768",
+            "extra": "mean: 109.91227366668 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_click_node_canvas[large]",
+            "value": 8.881403300089408,
+            "unit": "iter/sec",
+            "range": "stddev: 0.005811988854413396",
+            "extra": "mean: 112.59481933332911 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_set_display_mode_lineage[large]",
+            "value": 11.218351068424445,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0011593945130617146",
+            "extra": "mean: 89.13966000000073 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_tree_flip_axes[large]",
+            "value": 57.59016599545861,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005876947531311693",
+            "extra": "mean: 17.36407566664866 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_tree_feature_recolor[large]",
+            "value": 59.476214391166366,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002264124772186525",
+            "extra": "mean: 16.813444000035815 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_label_colormap_rebuild[large]",
+            "value": 41.161528953191166,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0008785954184376229",
+            "extra": "mean: 24.29453000002013 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_delete_node[large]",
+            "value": 1.7192080702754104,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0038090983364318575",
+            "extra": "mean: 581.6631606666457 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_delete_nodes_bulk[large]",
+            "value": 1.1860343525140526,
+            "unit": "iter/sec",
+            "range": "stddev: 0.012765352571991401",
+            "extra": "mean: 843.1458986666674 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_undo_bulk_delete[large]",
+            "value": 1.3292180364835222,
+            "unit": "iter/sec",
+            "range": "stddev: 0.03329590667983434",
+            "extra": "mean: 752.3220213333275 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_disconnect_nodes[large]",
+            "value": 2002.529862807867,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000025083376244374293",
+            "extra": "mean: 499.3683333130624 usec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_connect_nodes[large]",
+            "value": 2175.997586034433,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000009894692766419212",
+            "extra": "mean: 459.5593333457752 usec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_undo[large]",
+            "value": 1.234319974099153,
+            "unit": "iter/sec",
+            "range": "stddev: 0.5281531499066081",
+            "extra": "mean: 810.1626976666504 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/bench_ui_actions.py::test_redo[large]",
+            "value": 1.6533759316750622,
+            "unit": "iter/sec",
+            "range": "stddev: 0.03740318610012842",
+            "extra": "mean: 604.823126333334 msec\nrounds: 3"
           }
         ]
       }
