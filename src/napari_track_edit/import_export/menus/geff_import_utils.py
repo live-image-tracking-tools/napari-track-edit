@@ -72,6 +72,26 @@ def find_single_geff(folder: Path) -> Path:
     return geff_paths[0]
 
 
+def geff_segmentation_scale(root: zarr.Group) -> list[float] | None:
+    """The segmentation scale recorded in a geff written by funtracks/tracksdata, mirroring
+    how funtracks resolves ``Tracks.scale`` on import.
+
+    Args:
+        root (zarr.Group): The geff group.
+
+    Returns:
+        list[float] | None: The scale [t, (z), y, x], or None if not recorded.
+    """
+    extra = dict(root.attrs.get("geff", {})).get("extra") or {}
+    funtracks_extra = extra.get("funtracks")
+    if funtracks_extra is not None and "version" not in funtracks_extra:
+        return None
+    spatial = (extra.get("tracksdata") or {}).get("scale")
+    if spatial is None:
+        return None
+    return [1.0, *(float(s) for s in spatial)]
+
+
 def clear_layout(layout: QLayout) -> None:
     """Recursively clear all widgets and layouts in a QLayout.
 

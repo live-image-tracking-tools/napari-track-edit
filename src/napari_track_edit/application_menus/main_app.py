@@ -10,7 +10,7 @@ from napari_track_edit._nte_app import MenuWidgetConfig, NTEApp
 from napari_track_edit.application_menus.editing_selection_menu import (
     EditingSelectionWidget,
 )
-from napari_track_edit.application_menus.feature_widget import FeatureWidget
+from napari_track_edit.application_menus.feature_widget import FeatureScaleWidget
 from napari_track_edit.application_menus.group_widget import GroupWidget
 from napari_track_edit.application_menus.track_list_widget import TrackListWidget
 from napari_track_edit.application_menus.tracking_widget import TrackingWidget
@@ -29,7 +29,7 @@ MENU_WIDGETS: dict[str, MenuWidgetConfig] = {
     "Tracks List": {"widget": TrackListWidget, "location": "right"},
     "Editing && Selection": {"widget": EditingSelectionWidget, "location": "right"},
     "Visualization": {"widget": VisualizationWidget, "location": "right"},
-    "Features": {"widget": FeatureWidget, "location": "right"},
+    "Features": {"widget": FeatureScaleWidget, "location": "right"},
     "Groups": {"widget": GroupWidget, "location": "right"},
     "Table": {"widget": ColoredTableWidget, "location": "right"},
     "Lineage View": {"widget": TreeWidget, "location": "bottom"},

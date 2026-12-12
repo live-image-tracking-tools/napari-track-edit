@@ -30,8 +30,9 @@ classifiers = [
 ]
 
 dependencies =[
+    "funtracks @ git+https://github.com/funkelab/funtracks.git@refs/pull/307/head",
+    "appdirs>=1,<2",
     "napari>=0.7.1,<0.10.0",
-    "funtracks>=2.2.1,<3",
     "platformdirs>=4,<5",
     "numpy>=2,<3",
     "magicgui>=0.10.1",
