@@ -27,7 +27,8 @@ from superqt import QLabeledDoubleSlider
 from napari_track_edit._nte_app import NTEApp
 from napari_track_edit.data_views.colormap import (
     SAME_AS_NODES,
-    colormap_choices,
+    ColorSource,
+    NodeFeatureKey,
     edge_color_feature_keys,
     feature_display_name,
     node_color_feature_keys,
@@ -166,7 +167,7 @@ class FeatureColorByWidget(QWidget):
 
     Next to it, a colormap picker (`colormap_combo`) lists the colormaps the
     current feature's colors can switch between (gradients for numbers,
-    palettes for categories; see `colormap_choices`), and is hidden when there
+    palettes for categories; see `ColorSource.choices`), and is hidden when there
     are none. napari's "shuffle colors" button steps through the same list
     for node colors, and the picker follows.
     """
@@ -179,9 +180,6 @@ class FeatureColorByWidget(QWidget):
 
         self.tracks_viewer = tracks_viewer
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-        # what the two combos currently list, so _populate can skip rebuilding
-        self._shown_entries: list = []
-        self._shown_colormaps: tuple[list, list] = ([], [])
 
         self.combo = QComboBox()
         self.combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -195,8 +193,7 @@ class FeatureColorByWidget(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 0, 8, 0)
         layout.setSpacing(8)
-        self.label = QLabel(self.LABEL)
-        layout.addWidget(self.label)
+        layout.addWidget(QLabel(self.LABEL))
         layout.addWidget(self.combo, stretch=2)
         layout.addWidget(self.colormap_combo, stretch=1)
 
@@ -209,20 +206,20 @@ class FeatureColorByWidget(QWidget):
         self._populate()
         super().showEvent(event)
 
-    def _keys(self) -> list[str | None]:
+    def _keys(self) -> list[NodeFeatureKey | None]:
         raise NotImplementedError
 
-    def _display_name(self, key: str | None) -> str:
+    def _display_name(self, key: NodeFeatureKey | None) -> str:
         return feature_display_name(self.tracks_viewer.tracks, key)
 
-    def _current(self) -> str | None:
+    def _current(self) -> NodeFeatureKey | None:
         raise NotImplementedError
 
-    def _apply(self, key: str | None) -> None:
+    def _apply(self, key: NodeFeatureKey | None) -> None:
         raise NotImplementedError
 
-    def _color_source(self):
-        """The color source of the feature in use, or None."""
+    def _color_source(self) -> ColorSource:
+        """The color source of the feature in use."""
         raise NotImplementedError
 
     def _apply_colormap(self, name: str) -> None:
@@ -232,16 +229,11 @@ class FeatureColorByWidget(QWidget):
         """Rebuild the entries and show the feature currently in use."""
 
         keys = self._keys()
-        entries = [(self._display_name(key), key) for key in keys]
         current = self._current()
         with QSignalBlocker(self.combo):
-            # rebuilt only when the entries changed: this runs after every
-            # edit, and clearing the combo would close it if it is open
-            if entries != self._shown_entries:
-                self.combo.clear()
-                for name, key in entries:
-                    self.combo.addItem(name, key)
-                self._shown_entries = entries
+            self.combo.clear()
+            for key in keys:
+                self.combo.addItem(self._display_name(key), key)
             self.combo.setCurrentIndex(keys.index(current) if current in keys else 0)
         self.combo.setEnabled(self.tracks_viewer.tracks is not None)
         self._populate_colormaps()
@@ -249,22 +241,12 @@ class FeatureColorByWidget(QWidget):
     def _populate_colormaps(self) -> None:
         """List the current feature's colormaps and show the one in use."""
         source = self._color_source()
-        choices = colormap_choices(source)
-        previews = [np.asarray(source.preview(name)) for name in choices]
+        choices = source.choices
         with QSignalBlocker(self.colormap_combo):
-            # as for the feature combo: only rebuilt when something changed
-            # (a shuffle changes the "random" id preview, so compare colors)
-            shown_names, shown_previews = self._shown_colormaps
-            unchanged = list(choices) == shown_names and all(
-                a.shape == b.shape and np.array_equal(a, b)
-                for a, b in zip(previews, shown_previews, strict=True)
-            )
-            if not unchanged:
-                self.colormap_combo.clear()
-                for name, preview in zip(choices, previews, strict=True):
-                    # the colors only, no name
-                    self.colormap_combo.add_preview(preview, name)
-                self._shown_colormaps = (list(choices), previews)
+            self.colormap_combo.clear()
+            for name in choices:
+                # the colors only, no name
+                self.colormap_combo.add_preview(source.preview(name), name)
             if choices and source.choice in choices:
                 self.colormap_combo.setCurrentIndex(choices.index(source.choice))
         self.colormap_combo.setVisible(
@@ -275,8 +257,7 @@ class FeatureColorByWidget(QWidget):
         if index < 0:
             return
         name = self.colormap_combo.itemData(index)
-        source = self._color_source()
-        if source is not None and name != getattr(source, "choice", None):
+        if name != self._color_source().choice:
             self._apply_colormap(name)
 
     def _on_selected(self, index: int) -> None:
@@ -300,23 +281,23 @@ class NodeColorByWidget(FeatureColorByWidget):
     """The "Color nodes by" dropdown: the node feature that colors the labels,
     points, tracks, tree and table (see `TracksViewer.set_node_color_feature`).
 
-    Offers "None" (one flat color), then the categorical features and the
-    numeric ones, shown as a gradient (see `node_color_feature_keys`).
+    Offers "None" (one flat color), then tracklet and lineage id, the groups,
+    and the number, text and position features (see `node_color_feature_keys`).
     """
 
     LABEL = "Color nodes by"
     TOOLTIP = "Node feature used to color the labels, points, tracks, tree and table."
 
-    def _keys(self) -> list[str | None]:
+    def _keys(self) -> list[NodeFeatureKey | None]:
         return [None, *node_color_feature_keys(self.tracks_viewer.tracks)]
 
-    def _current(self) -> str | None:
+    def _current(self) -> NodeFeatureKey | None:
         return self.tracks_viewer.node_color_feature_key
 
-    def _apply(self, key: str | None) -> None:
+    def _apply(self, key: NodeFeatureKey | None) -> None:
         self.tracks_viewer.set_node_color_feature(key)
 
-    def _color_source(self):
+    def _color_source(self) -> ColorSource:
         return self.tracks_viewer.node_colormap.color_source
 
     def _apply_colormap(self, name: str) -> None:
@@ -328,8 +309,8 @@ class EdgeColorByWidget(FeatureColorByWidget):
     the lineage view (see `TracksViewer.set_edge_color_feature`).
 
     Offers "Same as nodes" (each edge in its child node's color, the default),
-    "None" (one flat color), then the bool and numeric edge features (see
-    `edge_color_feature_keys`).
+    "None" (one flat color), then the bool, number and text edge features
+    (see `edge_color_feature_keys`).
     """
 
     LABEL = "Color edges by"
@@ -356,7 +337,7 @@ class EdgeColorByWidget(FeatureColorByWidget):
     def _apply(self, key: str | None) -> None:
         self.tracks_viewer.set_edge_color_feature(key)
 
-    def _color_source(self):
+    def _color_source(self) -> ColorSource:
         return self.tracks_viewer.edge_colormap.color_source
 
     def _apply_colormap(self, name: str) -> None:

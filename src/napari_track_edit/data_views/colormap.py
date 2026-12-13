@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING
 
 import numpy as np
 from napari.utils import DirectLabelColormap
@@ -45,6 +45,10 @@ class FeatureComponent:
     index: int
 
 
+# What a node can be colored by: a feature, or one axis of a stacked position.
+NodeFeatureKey = str | FeatureComponent
+
+
 def _base_key(feature_key):
     """The feature a color feature key reads: itself, or a component's feature."""
     return feature_key.key if isinstance(feature_key, FeatureComponent) else feature_key
@@ -56,12 +60,6 @@ def node_feature_values(tracks: Tracks, nodes, feature_key) -> list:
         values = tracks.get_nodes_attr(nodes, feature_key.key)
         return [None if v is None else v[feature_key.index] for v in values]
     return tracks.get_nodes_attr(nodes, feature_key)
-
-
-def colormap_choices(color_source) -> tuple[str, ...]:
-    """The named colormaps `color_source` can switch between; empty for sources
-    without any (ids, groups, one flat color)."""
-    return tuple(getattr(color_source, "choices", ()))
 
 
 def construct_direct_colormap(color_dict: dict) -> DirectLabelColormap:
@@ -82,30 +80,35 @@ def construct_direct_colormap(color_dict: dict) -> DirectLabelColormap:
     return construct(color_dict=color_dict, colors=np.zeros(3))
 
 
-@runtime_checkable
-class ColorSource(Protocol):
+class ColorSource:
     """Maps an array of ids/values to an (N, 4) RGBA array.
 
-    Duck-type compatible with `CyclicLabelColormap.map`, so it's a drop-in
-    replacement anywhere a napari colormap's `.map()` is used for track-id
-    coloring. Swap in a continuous-feature or constant-color source later
-    without touching `NodeColormap` or its consumers.
+    `map` is duck-type compatible with `CyclicLabelColormap.map`, so a source
+    is a drop-in replacement anywhere a napari colormap's `.map()` is used for
+    track-id coloring.
 
     `shuffle()` re-draws whatever colors the source uses, so napari's "shuffle
     colors" button does the right thing whichever source is installed.
 
-    Sources with named colormaps to choose from (`GradientColorSource`,
-    `PaletteColorSource`) also have `choices` and a settable `choice`, which
-    the colormap picker next to the "Color ... by" dropdowns shows (drawn with
-    their `preview(name)` colors); see `colormap_choices`.
+    Sources with named colormaps to choose from list them in `choices` and have
+    a settable `choice`. The colormap picker next to the "Color ... by"
+    dropdowns shows them, drawn with their `preview(name)` colors.
     """
 
-    def map(self, values: np.ndarray) -> np.ndarray: ...
+    choices: tuple[str, ...] = ()
 
-    def shuffle(self) -> None: ...
+    def map(self, values: np.ndarray) -> np.ndarray:
+        raise NotImplementedError
+
+    def fit(self, values) -> None:
+        """Adapt to the values about to be mapped (gradient limits, new
+        categories). Nothing to do for most sources."""
+
+    def shuffle(self) -> None:
+        raise NotImplementedError
 
 
-class CategoricalColorSource:
+class CategoricalColorSource(ColorSource):
     """Default `ColorSource`: cyclic color per unique id, 0 -> transparent.
 
     Not track-specific - works for any categorical id (cell type, lineage id).
@@ -189,7 +192,7 @@ class CategoricalColorSource:
         )
 
 
-class BinaryColorSource:
+class BinaryColorSource(ColorSource):
     """Two colors for a boolean feature - the shape every group has."""
 
     def __init__(self, false_color=GREY, true_color=PINK):
@@ -214,7 +217,7 @@ class BinaryColorSource:
         ).map(np.asarray([1, 2]))
 
 
-class ConstantColorSource:
+class ConstantColorSource(ColorSource):
     """One color for every node"""
 
     def __init__(self, color=GREY):
@@ -231,31 +234,25 @@ class ConstantColorSource:
         """Nothing to shuffle: "None" means one flat grey, so it stays grey."""
 
 
-class GradientColorSource:
+class GradientColorSource(ColorSource):
     """A continuous colormap (viridis by default) for numeric features.
 
     Values are scaled linearly between `limits` (low, high) and clipped to
     them. Missing values (None, NaN) are painted GREY, so they read as "no
     value" rather than as the low end of the scale.
 
-    With `autoscale` on, `NodeColormap.set_tracks` calls `fit` with every
-    node's value each time it recolors, so the limits follow the data through
-    edits. Passing `limits` turns autoscale off.
+    `NodeColormap.set_tracks` calls `fit` with every node's value each time it
+    recolors, so the limits follow the data through edits.
     """
 
-    def __init__(
-        self,
-        colormap: str = GRADIENTS[0],
-        limits: tuple[float, float] | None = None,
-    ):
+    choices = GRADIENTS
+
+    def __init__(self, colormap: str = GRADIENTS[0]):
         self.colormap = ensure_colormap(colormap)
-        self.autoscale = limits is None
-        self.limits: tuple[float, float] = (0.0, 1.0) if limits is None else limits
+        self.limits: tuple[float, float] = (0.0, 1.0)
 
     def fit(self, values: np.ndarray) -> None:
-        """Set `limits` to the range of the finite `values`, if autoscaling."""
-        if not self.autoscale:
-            return
+        """Set `limits` to the range of the finite `values`."""
         arr = _as_float(values)
         finite = arr[np.isfinite(arr)]
         if finite.size > 0:
@@ -278,8 +275,6 @@ class GradientColorSource:
         colors[~missing] = self.colormap.map(np.clip(scaled[~missing], 0.0, 1.0))
         colors[missing] = (*GREY, 1.0)
         return colors[0] if scalar else colors
-
-    choices = GRADIENTS
 
     @property
     def choice(self) -> str:
@@ -307,7 +302,7 @@ class GradientColorSource:
 MAX_CATEGORIES = 20
 
 
-class PaletteColorSource:
+class PaletteColorSource(ColorSource):
     """A fixed palette for categorical features with few values (small int
     codes, text), one palette color per distinct value.
 
@@ -321,12 +316,14 @@ class PaletteColorSource:
     random order; picking another palette (`choice`) starts it in order again.
     """
 
+    choices = CATEGORICAL_PALETTES
+
     def __init__(self, palette: str = CATEGORICAL_PALETTES[0], n_colors: int = 20):
         self._slots: dict = {}
         # how many colors a generated palette is made with: the number of
         # categories when the feature was picked. Fixed from then on, so that
         # a new category does not recolor the others; it reuses a color.
-        self._n_colors = max(int(n_colors), 1)
+        self._n_colors = n_colors
         self.choice = palette
 
     @classmethod
@@ -364,8 +361,6 @@ class PaletteColorSource:
         known = index >= 0
         colors[known, :3] = palette[index[known] % len(palette)]
         return colors[0] if scalar else colors
-
-    choices = CATEGORICAL_PALETTES
 
     @property
     def choice(self) -> str:
@@ -423,6 +418,22 @@ def _as_float(values) -> np.ndarray:
     return arr.astype(float)
 
 
+def _lookup_colors(ids: np.ndarray, rgb: np.ndarray, nodes) -> np.ndarray:
+    """The opaque RGBA of each of `nodes`, looked up in (sorted ids, matching
+    RGB rows); transparent black for nodes that are not among `ids`."""
+    nodes = np.asarray(nodes, dtype=np.int64)
+    colors = np.zeros((len(nodes), 4))
+    if len(ids) == 0 or len(nodes) == 0:
+        return colors
+
+    # searchsorted + an equality check, rather than a dict lookup per node
+    index = np.clip(np.searchsorted(ids, nodes), 0, len(ids) - 1)
+    known = ids[index] == nodes
+    colors[known, :3] = rgb[index[known]]
+    colors[known, 3] = 1.0
+    return colors
+
+
 def _is_value_feature(tracks: Tracks, feature_key) -> bool:
     """Whether a node feature holds one number or one piece of text per node,
     colored by its values: as categories or as a gradient (see
@@ -464,7 +475,7 @@ def _value_color_source(feature: dict | None, read_values, is_time: bool):
 
 
 def make_node_color_source(
-    tracks: Tracks | None, feature_key: str | None
+    tracks: Tracks | None, feature_key: NodeFeatureKey | None
 ) -> ColorSource:
     """The `ColorSource` that can render a feature's values.
 
@@ -490,7 +501,7 @@ def make_node_color_source(
 
 
 def node_color_feature_available(
-    tracks: Tracks | None, feature_key: str | None
+    tracks: Tracks | None, feature_key: NodeFeatureKey | None
 ) -> bool:
     """Whether `feature_key`'s values can actually be read off `tracks`.
 
@@ -539,7 +550,7 @@ def node_categorical_feature_keys(tracks: Tracks | None) -> list[str]:
     return keys
 
 
-def node_value_feature_keys(tracks: Tracks | None) -> list:
+def node_value_feature_keys(tracks: Tracks | None) -> list[NodeFeatureKey]:
     """The node features colored by their values: numbers, text and position
     axes, as categories or a gradient (see `make_node_color_source`).
 
@@ -549,7 +560,7 @@ def node_value_feature_keys(tracks: Tracks | None) -> list:
         return []
     attr_keys = set(tracks.graph_solution.node_attr_keys())
     position_key = tracks.features.position_key
-    keys: list = []
+    keys: list[NodeFeatureKey] = []
     for key, feature in tracks.features.node_features.items():
         if key not in attr_keys:
             continue
@@ -562,7 +573,7 @@ def node_value_feature_keys(tracks: Tracks | None) -> list:
     return keys
 
 
-def node_color_feature_keys(tracks: Tracks | None) -> list[str]:
+def node_color_feature_keys(tracks: Tracks | None) -> list[NodeFeatureKey]:
     """Every node feature that can currently drive node coloring: ids and
     groups, then the features colored by their values."""
     return [
@@ -611,8 +622,9 @@ def make_edge_color_source(
 ) -> ColorSource:
     """One flat color for None, two colors for a bool edge feature, and
     categories or a gradient for numbers and text, decided from the values as
-    for nodes (see `_value_color_source`)."""
-    if feature_key is None:
+    for nodes (see `_value_color_source`). SAME_AS_NODES gets the flat color
+    too: nothing maps with it, since the tree draws edges like their nodes."""
+    if feature_key is None or feature_key == SAME_AS_NODES:
         return ConstantColorSource()
     feature = tracks.features.get(feature_key) if tracks is not None else None
     if feature is not None and feature["value_type"] == "bool":
@@ -626,7 +638,9 @@ def make_edge_color_source(
     )
 
 
-def feature_display_name(tracks: Tracks | None, feature_key: str | None) -> str:
+def feature_display_name(
+    tracks: Tracks | None, feature_key: NodeFeatureKey | None
+) -> str:
     """The label to show for a feature in the UI."""
     if feature_key is None:
         return "None"
@@ -675,7 +689,7 @@ class NodeColormap:
     def __init__(
         self,
         color_source: ColorSource | None = None,
-        feature_key: str | None = None,
+        feature_key: NodeFeatureKey | None = None,
         default_alpha: float = 1.0,
     ):
         self._color_source: ColorSource = color_source or CategoricalColorSource()
@@ -713,18 +727,20 @@ class NodeColormap:
         self.set_tracks(self._tracks)
 
     @property
-    def feature_key(self) -> str | None:
+    def feature_key(self) -> NodeFeatureKey | None:
         return self._feature_key
 
     @feature_key.setter
-    def feature_key(self, feature_key: str | None) -> None:
+    def feature_key(self, feature_key: NodeFeatureKey | None) -> None:
         """Assigning a new `feature_key` immediately re-derives node colors
         from it (see `color_source` setter)."""
         self._feature_key = feature_key
         self.set_tracks(self._tracks)
 
     def set_feature(
-        self, feature_key: str | None, color_source: ColorSource | None = None
+        self,
+        feature_key: NodeFeatureKey | None,
+        color_source: ColorSource | None = None,
     ) -> None:
         """Color by `feature_key`, rendered with `color_source`."""
         self._feature_key = feature_key
@@ -770,10 +786,8 @@ class NodeColormap:
         self._tracks = tracks
         nodes = tracks.graph_solution.node_ids() if tracks is not None else []
         values = self._feature_values(tracks, nodes) if tracks is not None else []
-        fit = getattr(self.color_source, "fit", None)
-        if fit is not None and len(values) > 0:
-            fit(values)
         if len(values) > 0:
+            self.color_source.fit(values)
             # One vectorized call - color_source.map has a large fixed
             # per-call overhead, so mapping per-node is much slower.
             mapped = self.color_source.map(np.asarray(values))
@@ -879,18 +893,7 @@ class NodeColormap:
         ~2ms against ~50ms for a `get_color` call per node, plus ~13ms on the
         first call after the node set changes, which rebuilds `_color_lookup`.
         """
-        node_ids, rgb = self._color_lookup()
-        nodes = np.asarray(nodes, dtype=np.int64)
-        colors = np.zeros((len(nodes), 4))
-        if len(node_ids) == 0 or len(nodes) == 0:
-            return colors
-
-        # searchsorted + an equality check, rather than a dict lookup per node
-        index = np.clip(np.searchsorted(node_ids, nodes), 0, len(node_ids) - 1)
-        known = node_ids[index] == nodes
-        colors[known, :3] = rgb[index[known]]
-        colors[known, 3] = 1.0
-        return colors
+        return _lookup_colors(*self._color_lookup(), nodes)
 
     def _color_lookup(self) -> tuple[np.ndarray, np.ndarray]:
         """`_node_colors` as (sorted node ids, matching RGB rows), for
@@ -949,7 +952,7 @@ class EdgeColormap:
 
     def __init__(self):
         self._feature_key: str | None = SAME_AS_NODES
-        self._color_source: ColorSource | None = None
+        self._color_source: ColorSource = ConstantColorSource()
         self._tracks: Tracks | None = None
         # (sorted target node ids, matching RGB rows)
         self._lookup: tuple[np.ndarray, np.ndarray] = (
@@ -962,7 +965,7 @@ class EdgeColormap:
         return self._feature_key
 
     @property
-    def color_source(self) -> ColorSource | None:
+    def color_source(self) -> ColorSource:
         return self._color_source
 
     @property
@@ -975,10 +978,8 @@ class EdgeColormap:
         """Color edges by `feature_key` (see the class docstring for None and
         SAME_AS_NODES)."""
         self._feature_key = feature_key
-        self._color_source = (
-            None
-            if feature_key == SAME_AS_NODES
-            else color_source or make_edge_color_source(self._tracks, feature_key)
+        self._color_source = color_source or make_edge_color_source(
+            self._tracks, feature_key
         )
         self.set_tracks(self._tracks)
 
@@ -1006,9 +1007,7 @@ class EdgeColormap:
                     if key is None
                     else np.asarray(df[key].to_list(), dtype=object)
                 )
-                fit = getattr(self._color_source, "fit", None)
-                if fit is not None:
-                    fit(values)
+                self._color_source.fit(values)
                 targets = df[target_key].to_numpy().astype(np.int64)
                 rgb = np.asarray(self._color_source.map(values))[:, :3]
                 order = np.argsort(targets)
@@ -1018,13 +1017,4 @@ class EdgeColormap:
     def get_colors(self, target_nodes) -> np.ndarray:
         """RGBA of the edge into each of `target_nodes`, fully opaque;
         transparent black where there is no such edge."""
-        targets, rgb = self._lookup
-        nodes = np.asarray(target_nodes, dtype=np.int64)
-        colors = np.zeros((len(nodes), 4))
-        if len(targets) == 0 or len(nodes) == 0:
-            return colors
-        index = np.clip(np.searchsorted(targets, nodes), 0, len(targets) - 1)
-        known = targets[index] == nodes
-        colors[known, :3] = rgb[index[known]]
-        colors[known, 3] = 1.0
-        return colors
+        return _lookup_colors(*self._lookup, target_nodes)

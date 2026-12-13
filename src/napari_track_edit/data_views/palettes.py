@@ -59,14 +59,12 @@ def hue_palette(
     n: int,
     purple_orange: bool = False,
     vary_saturation: bool = False,
-    seed: int = 0,
 ) -> np.ndarray:
     """`n` (N, 3) RGB colors with evenly spaced hues, in a fixed random order.
 
     The seed is fixed so that a palette is the same in every session.
     """
-    n = max(int(n), 1)
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(0)
     if purple_orange:
         half = n // 2
         hues = [0.65 + 0.25 * i / n for i in range(half)]
@@ -81,11 +79,11 @@ def hue_palette(
 
 
 @cache
-def palette_colors(name: str, n: int | None = None) -> np.ndarray:
+def palette_colors(name: str, n: int = 20) -> np.ndarray:
     """The (N, 3) RGB colors of palette `name`. A generated palette is made
-    with `n` colors (20 if not given); a catalog palette has its own size."""
+    with `n` colors; a catalog palette has its own size."""
     if name in GENERATED_PALETTES:
-        return hue_palette(n or 20, **GENERATED_PALETTES[name])
+        return hue_palette(n, **GENERATED_PALETTES[name])
     return np.asarray(Colormap(name).color_stops.color_array[:, :3], dtype=float)
 
 

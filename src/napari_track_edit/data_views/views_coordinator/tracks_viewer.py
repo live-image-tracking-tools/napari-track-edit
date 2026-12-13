@@ -23,10 +23,10 @@ from qtpy.QtWidgets import QMessageBox
 
 from napari_track_edit.data_views.colormap import (
     SAME_AS_NODES,
-    CategoricalColorSource,
+    ConstantColorSource,
     EdgeColormap,
     NodeColormap,
-    colormap_choices,
+    NodeFeatureKey,
     edge_color_feature_available,
     make_edge_color_source,
     make_node_color_source,
@@ -67,13 +67,6 @@ BASE_TEXT = (
     "\n"
     "Current display mode : "
 )
-
-
-def _restore_choice(source, choice) -> None:
-    """Switch `source` to the colormap `choice` that was picked for its feature
-    before, if it still offers it."""
-    if choice is not None and choice in colormap_choices(source):
-        source.choice = choice
 
 
 class TracksViewer:
@@ -127,14 +120,14 @@ class TracksViewer:
         if qt_window is not None:
             qt_window.destroyed.connect(_clear_if_current)
         self.node_colormap = NodeColormap()
-        self.node_color_feature_key: str | None = None
+        self.node_color_feature_key: NodeFeatureKey | None = None
         # edges in the lineage view; SAME_AS_NODES: drawn like their nodes
         self.edge_colormap = EdgeColormap()
         self.edge_color_feature_key: str | None = SAME_AS_NODES
-        # the colormap picked for each feature, restored when it is picked
-        # again (see set_node_colormap_choice)
-        self._node_colormap_choices: dict = {}
-        self._edge_colormap_choices: dict = {}
+        # the color source made for each feature, used again when the feature
+        # is picked again, so that it keeps its colormap and shuffled colors
+        self._node_color_sources: dict = {}
+        self._edge_color_sources: dict = {}
 
         self.symbolmap: dict[NodeType, str] = {
             NodeType.END: "x",
@@ -222,14 +215,13 @@ class TracksViewer:
         self.tracks_list.node_colormap = self.node_colormap
 
     def set_node_color_feature(
-        self, feature_key: str | None, refresh: bool = True
+        self, feature_key: NodeFeatureKey | None, refresh: bool = True
     ) -> None:
         """Color every view by the given node feature and trigger refresh so that the
         update is immediately visible.
 
         Args:
-            feature_key: A node feature key, or None for the default (the
-                tracklet id - see `NodeColormap.feature_key`).
+            feature_key: A node feature key, or None for one flat color.
             refresh: Set False while tracks are being swapped in, where the
                 caller rebuilds the views itself anyway.
         """
@@ -243,8 +235,10 @@ class TracksViewer:
             feature_key = self.tracks.features.tracklet_key
 
         self.node_color_feature_key = feature_key
-        source = make_node_color_source(self.tracks, feature_key)
-        _restore_choice(source, self._node_colormap_choices.get(feature_key))
+        source = self._node_color_sources.get(feature_key) or make_node_color_source(
+            self.tracks, feature_key
+        )
+        self._node_color_sources[feature_key] = source
         self.node_colormap.set_feature(feature_key, source)
         if refresh and self.tracks is not None:
             self._refresh()
@@ -272,22 +266,22 @@ class TracksViewer:
             feature_key = SAME_AS_NODES
 
         self.edge_color_feature_key = feature_key
-        source = (
-            None
-            if feature_key == SAME_AS_NODES
-            else make_edge_color_source(self.tracks, feature_key)
+        source = self._edge_color_sources.get(feature_key) or make_edge_color_source(
+            self.tracks, feature_key
         )
-        _restore_choice(source, self._edge_colormap_choices.get(feature_key))
+        self._edge_color_sources[feature_key] = source
         self.edge_colormap.set_feature(feature_key, source)
+        # TODO: only the lineage view shows edge colors, but _refresh also
+        # recolors every node and refreshes the napari layers. Same in
+        # set_edge_colormap_choice.
         if refresh and self.tracks is not None:
             self._refresh()
         self.colormap_updated.emit()
 
     def set_node_colormap_choice(self, name: str) -> None:
         """Switch the node colors to the named colormap (a gradient or a
-        palette, see `colormap_choices`) and refresh every view."""
+        palette, see `ColorSource.choices`) and refresh every view."""
         self.node_colormap.color_source.choice = name
-        self._node_colormap_choices[self.node_color_feature_key] = name
         if self.tracks is not None:
             self._refresh()
         self.refresh_track_id_color()
@@ -296,7 +290,6 @@ class TracksViewer:
     def set_edge_colormap_choice(self, name: str) -> None:
         """Switch the lineage view's edge colors to the named colormap."""
         self.edge_colormap.color_source.choice = name
-        self._edge_colormap_choices[self.edge_color_feature_key] = name
         if self.tracks is not None:
             self._refresh()
         self.colormap_updated.emit()
@@ -357,11 +350,11 @@ class TracksViewer:
     def track_id_colors(self):
         """Something with `.map(track_id)` that gives each tracklet id its
         color, for the merge dialog's tracklet buttons: the node colors while
-        they color by tracklet id, otherwise napari's random id colors - the
-        node colors would read the ids as values of another feature."""
+        they color by tracklet id, otherwise one flat grey - the node colors
+        would read the ids as values of another feature."""
         if self.node_colormap.colors_by_track_id:
             return self.node_colormap
-        return CategoricalColorSource()
+        return ConstantColorSource()
 
     def set_track_id_color(self, track_id: int) -> None:
         """Update self.track_id_color with the rgba color of the given track_id.
@@ -494,14 +487,13 @@ class TracksViewer:
         # Forget outgoing tracks first, because they might have a different value bound
         # to tracklet_key
         self.node_colormap.set_tracks(None)
-        # colormaps picked for the outgoing tracks' features: another dataset's
-        # feature of the same name may need another palette (e.g. more
+        # color sources made for the outgoing tracks' features: another
+        # dataset's feature of the same name may need another one (e.g. more
         # categories than tab10 has colors)
-        self._node_colormap_choices.clear()
-        self._edge_colormap_choices.clear()
+        self._node_color_sources.clear()
+        self._edge_color_sources.clear()
         self.set_node_color_feature(tracks.features.tracklet_key, refresh=False)
         self.node_colormap.set_tracks(tracks)
-        self.edge_colormap.set_tracks(None)
         self.set_edge_color_feature(SAME_AS_NODES, refresh=False)
         self.edge_colormap.set_tracks(tracks)
         self.selected_nodes.deleted_items.clear()  # Reset deleted nodes when switching tracks
@@ -559,8 +551,8 @@ class TracksViewer:
         # node_color_feature_key keeps naming a feature of tracks that are gone
         self.node_colormap.set_tracks(None)
         self.node_color_feature_key = None
-        self._node_colormap_choices.clear()
-        self._edge_colormap_choices.clear()
+        self._node_color_sources.clear()
+        self._edge_color_sources.clear()
         self.edge_colormap.set_tracks(None)
         self.edge_colormap.set_feature(SAME_AS_NODES)
         self.edge_color_feature_key = SAME_AS_NODES

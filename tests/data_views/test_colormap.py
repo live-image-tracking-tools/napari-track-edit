@@ -1,3 +1,5 @@
+import colorsys
+
 import numpy as np
 import pytest
 
@@ -45,14 +47,16 @@ def _tracks_subset(tracks, nodes):
 
 class TestGradientColorSource:
     def test_ends_of_the_range_get_the_ends_of_the_colormap(self):
-        source = GradientColorSource(limits=(0.0, 10.0))
+        source = GradientColorSource()
+        source.fit(np.asarray([0.0, 10.0]))
 
         colors = source.map(np.asarray([0.0, 10.0]))
 
         assert np.allclose(colors, source.colormap.map(np.asarray([0.0, 1.0])))
 
     def test_values_outside_the_limits_are_clipped(self):
-        source = GradientColorSource(limits=(0.0, 10.0))
+        source = GradientColorSource()
+        source.fit(np.asarray([0.0, 10.0]))
 
         colors = source.map(np.asarray([-5.0, 0.0, 10.0, 50.0]))
 
@@ -60,7 +64,7 @@ class TestGradientColorSource:
         assert np.allclose(colors[2], colors[3])
 
     def test_missing_values_are_grey(self):
-        source = GradientColorSource(limits=(0.0, 1.0))
+        source = GradientColorSource()
 
         colors = source.map(np.asarray([None, 0.5, np.nan], dtype=object))
 
@@ -69,7 +73,7 @@ class TestGradientColorSource:
         assert not np.allclose(colors[1], (*GREY, 1.0))
 
     def test_scalar_in_scalar_out(self):
-        source = GradientColorSource(limits=(0.0, 1.0))
+        source = GradientColorSource()
 
         assert source.map(0.5).shape == (4,)
 
@@ -80,13 +84,6 @@ class TestGradientColorSource:
 
         assert source.limits == (3.0, 7.0)
 
-    def test_fixed_limits_are_not_refit(self):
-        source = GradientColorSource(limits=(0.0, 100.0))
-
-        source.fit(np.asarray([3.0, 7.0]))
-
-        assert source.limits == (0.0, 100.0)
-
     def test_one_value_everywhere_does_not_divide_by_zero(self):
         source = GradientColorSource()
         source.fit(np.asarray([4.0, 4.0]))
@@ -95,6 +92,15 @@ class TestGradientColorSource:
 
         assert np.all(np.isfinite(colors))
         assert np.allclose(colors[0], source.colormap.map(np.asarray([0.5]))[0])
+
+    def test_one_value_everywhere_keeps_missing_values_grey(self):
+        source = GradientColorSource()
+        source.fit(np.asarray([3.0, None, 3.0], dtype=object))
+
+        colors = source.map(np.asarray([3.0, None], dtype=object))
+
+        assert np.allclose(colors[1], (*GREY, 1.0))
+        assert not np.allclose(colors[0], (*GREY, 1.0))
 
     def test_shuffle_switches_colormap(self):
         source = GradientColorSource()
@@ -1140,12 +1146,31 @@ class TestPaletteColorSource:
         assert np.allclose(colors[:, :3], palette_colors("tab10")[:3])
 
     def test_missing_values_are_grey(self):
-        source = PaletteColorSource.for_values([1, 2])
+        # an imported text column with empty cells holds NaN floats
+        values = np.asarray(["a", np.nan, "b", None], dtype=object)
+        source = PaletteColorSource.for_values(values)
 
-        colors = source.map(np.asarray([None, 1], dtype=object))
+        colors = source.map(values)
 
-        assert np.allclose(colors[0], (*GREY, 1.0))
-        assert not np.allclose(colors[1], (*GREY, 1.0))
+        assert np.allclose(colors[1], (*GREY, 1.0))
+        assert np.allclose(colors[3], (*GREY, 1.0))
+        assert not np.allclose(colors[0], colors[2])
+
+    def test_a_missing_value_does_not_take_a_palette_color(self):
+        source = PaletteColorSource.for_values(np.asarray(["a", np.nan], dtype=object))
+
+        source.fit(["a", "b"])
+
+        assert np.allclose(source.map("b")[:3], palette_colors("tab10")[1])
+
+    def test_no_categories_yet_still_gives_a_generated_palette_colors(self):
+        source = PaletteColorSource.for_values(np.asarray([None, None], dtype=object))
+        source.choice = "hues"
+
+        source.fit(["a", "b"])
+
+        colors = source.map(np.asarray(["a", "b"], dtype=object))
+        assert not np.allclose(colors[0], colors[1])
 
     def test_new_values_do_not_recolor_old_ones(self):
         source = PaletteColorSource.for_values(["b", "c"])
@@ -1289,15 +1314,11 @@ class TestGeneratedPalettes:
         )
 
     def test_purple_orange_keeps_out_of_greens(self):
-        import colorsys
-
         hues = [colorsys.rgb_to_hsv(*c)[0] for c in hue_palette(20, purple_orange=True)]
 
         assert all(not 0.2 < h < 0.6 for h in hues)
 
     def test_varied_saturation_varies(self):
-        import colorsys
-
         sats = [
             colorsys.rgb_to_hsv(*c)[1] for c in hue_palette(20, vary_saturation=True)
         ]
@@ -1345,24 +1366,6 @@ class TestIdPalettes:
         assert not np.allclose(source.map(np.arange(1, 10)), before)
 
 
-class TestPaletteMissingValues:
-    def test_nan_next_to_text_is_grey_and_does_not_raise(self):
-        # an imported text column with empty cells holds NaN floats
-        values = np.asarray(["a", np.nan, "b", None], dtype=object)
-        source = PaletteColorSource.for_values(values)
-
-        colors = source.map(values)
-
-        assert np.allclose(colors[1], (*GREY, 1.0))
-        assert np.allclose(colors[3], (*GREY, 1.0))
-        assert not np.allclose(colors[0], colors[2])
-
-    def test_nan_is_not_a_category(self):
-        source = PaletteColorSource.for_values(np.asarray(["a", np.nan], dtype=object))
-
-        assert len(source._slots) == 1
-
-
 class TestPreviewFollowsShuffle:
     def test_id_palette_in_use(self):
         source = CategoricalColorSource()
@@ -1383,23 +1386,3 @@ class TestPreviewFollowsShuffle:
 
         assert not np.allclose(source.preview("tab10"), before)
         assert np.allclose(source.preview("tab20"), palette_colors("tab20"))
-
-
-class TestReviewEdgeCases:
-    def test_one_value_everywhere_keeps_missing_values_grey(self):
-        source = GradientColorSource()
-        source.fit(np.asarray([3.0, None, 3.0], dtype=object))
-
-        colors = source.map(np.asarray([3.0, None], dtype=object))
-
-        assert np.allclose(colors[1], (*GREY, 1.0))
-        assert not np.allclose(colors[0], (*GREY, 1.0))
-
-    def test_no_categories_yet_still_gives_a_generated_palette_colors(self):
-        source = PaletteColorSource.for_values(np.asarray([None, None], dtype=object))
-        source.choice = "hues"
-
-        source.fit(["a", "b"])
-
-        colors = source.map(np.asarray(["a", "b"], dtype=object))
-        assert not np.allclose(colors[0], colors[1])

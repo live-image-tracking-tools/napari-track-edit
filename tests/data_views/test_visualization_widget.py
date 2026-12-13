@@ -636,20 +636,6 @@ class TestColormapPicker:
         assert widget.edge_color_by_widget.colormap_combo.isHidden()
 
 
-class TestPickerRebuilds:
-    def test_an_edit_does_not_rebuild_unchanged_combos(self, visualization_widget):
-        widget, tracks_viewer = visualization_widget
-        tracks_viewer.set_node_color_feature(tracks_viewer.tracks.features.time_key)
-        row = widget.node_color_by_widget
-        cleared = []
-        row.combo.clear = lambda: cleared.append("feature")
-        row.colormap_combo.clear = lambda: cleared.append("colormap")
-
-        tracks_viewer._refresh()  # what every edit does
-
-        assert cleared == []
-
-
 class TestTrackIdSwatch:
     def test_picking_an_id_palette_recolors_the_swatch(self, visualization_widget):
         _widget, tracks_viewer = visualization_widget
@@ -663,7 +649,7 @@ class TestTrackIdSwatch:
         assert not np.allclose(after, before)
         assert np.allclose(after, tracks_viewer.node_colormap.map(2))
 
-    def test_merge_buttons_use_id_colors_while_coloring_by_another_feature(
+    def test_merge_buttons_are_grey_while_coloring_by_another_feature(
         self, visualization_widget
     ):
         _widget, tracks_viewer = visualization_widget
@@ -671,9 +657,9 @@ class TestTrackIdSwatch:
 
         colors = tracks_viewer.track_id_colors()
 
-        # two tracklet ids get two different colors, not two ends of a gradient
-        assert not np.allclose(colors.map(2), colors.map(3))
-        assert colors is not tracks_viewer.node_colormap
+        # not the node colors, which would read the ids as time points
+        assert np.allclose(colors.map(2), (*GREY, 1.0))
+        assert np.allclose(colors.map(3), (*GREY, 1.0))
 
 
 class TestRememberedColormap:
