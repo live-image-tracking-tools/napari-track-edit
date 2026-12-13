@@ -251,21 +251,16 @@ OUT_OF_GROUP = (3,)
 
 
 @pytest.fixture
-def grouped(tracks_viewer):
+def grouped(tracks_viewer, add_feature):
     """The same tracks with a group feature on them, nodes 1 and 2 in it."""
-    tracks = tracks_viewer.tracks
-    tracks.add_feature(
+    add_feature(
+        tracks_viewer.tracks,
         GROUP,
-        {
-            "feature_type": "node",
-            "value_type": "bool",
-            "num_values": 1,
-            "display_name": GROUP,
-            "default_value": False,
-        },
+        "node",
+        "bool",
+        lambda node: node in IN_GROUP,
+        default_value=False,
     )
-    for node in tracks.graph_solution.node_ids():
-        tracks.graph_solution.nodes[node][GROUP] = node in IN_GROUP
     return tracks_viewer
 
 
@@ -474,25 +469,9 @@ EDGE_VALUES = {2: 0.2, 3: 0.9}
 
 
 @pytest.fixture
-def with_edge_feature(tracks_viewer):
+def with_edge_feature(tracks_viewer, add_feature):
     """The same tracks with a numeric edge feature on both edges."""
-    tracks = tracks_viewer.tracks
-    tracks.add_feature(
-        EDGE_FEATURE,
-        {
-            "feature_type": "edge",
-            "value_type": "float",
-            "num_values": 1,
-            "display_name": "IoU",
-            "default_value": None,
-        },
-    )
-    graph = tracks.graph_solution
-    df = graph.edge_attrs(attr_keys=["edge_id", "target_id"])
-    graph.update_edge_attrs(
-        edge_ids=df["edge_id"].to_list(),
-        attrs={EDGE_FEATURE: [EDGE_VALUES[t] for t in df["target_id"].to_list()]},
-    )
+    add_feature(tracks_viewer.tracks, EDGE_FEATURE, "edge", "float", EDGE_VALUES.get)
     return tracks_viewer
 
 

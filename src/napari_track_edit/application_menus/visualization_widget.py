@@ -96,11 +96,10 @@ def _preview_pixmap(colors: np.ndarray) -> QPixmap:
     """A strip showing `colors` (N, 3, floats in 0-1) side by side: a smooth
     gradient for many colors, swatches for a palette. Drawn stretched to
     whatever space it is given (see `_ColormapCombo`)."""
-    width, height = 256, 1
+    width = 256
     columns = np.floor(np.linspace(0, len(colors), width, endpoint=False)).astype(int)
     rgb = (np.clip(colors[columns], 0, 1) * 255).astype(np.uint8)
-    pixels = np.ascontiguousarray(np.repeat(rgb[np.newaxis], height, axis=0))
-    image = QImage(pixels.data, width, height, 3 * width, QImage.Format_RGB888)
+    image = QImage(rgb.data, width, 1, 3 * width, QImage.Format_RGB888)
     return QPixmap.fromImage(image.copy())
 
 

@@ -242,7 +242,6 @@ class TracksViewer:
         self.node_colormap.set_feature(feature_key, source)
         if refresh and self.tracks is not None:
             self._refresh()
-        self.refresh_track_id_color()
         self.colormap_updated.emit()
 
     def set_edge_color_feature(
@@ -284,7 +283,6 @@ class TracksViewer:
         self.node_colormap.color_source.choice = name
         if self.tracks is not None:
             self._refresh()
-        self.refresh_track_id_color()
         self.colormap_updated.emit()
 
     def set_edge_colormap_choice(self, name: str) -> None:
@@ -338,12 +336,6 @@ class TracksViewer:
             or self.selected_track == 0
         ):
             self.selected_track = self.tracks.get_next_track_id()
-        self.set_track_id_color(self.selected_track)
-        self.update_track_id.emit()
-
-    def refresh_track_id_color(self) -> None:
-        """Recolor the selected tracklet's swatch after the node colors changed
-        (another feature, colormap or shuffle)."""
         self.set_track_id_color(self.selected_track)
         self.update_track_id.emit()
 
@@ -408,17 +400,12 @@ class TracksViewer:
         # in the case menu_manager was never initialized, we cannot directly check if
         # widgets exist, so we always update the track_df if self.tracks is not None.
 
-        if refresh_view:
-            self.track_df, self.axis_order = extract_sorted_tracks(
-                self.tracks, self.node_colormap, edge_colormap=self.edge_colormap
-            )
-        else:
-            self.track_df, self.axis_order = extract_sorted_tracks(
-                self.tracks,
-                self.node_colormap,
-                self.axis_order,
-                edge_colormap=self.edge_colormap,
-            )
+        self.track_df, self.axis_order = extract_sorted_tracks(
+            self.tracks,
+            self.node_colormap,
+            None if refresh_view else self.axis_order,
+            edge_colormap=self.edge_colormap,
+        )
 
     def _refresh(self, node: str | None = None, refresh_view: bool = False) -> None:
         """Call refresh function on napari layers and the submit signal that tracks are

@@ -27,6 +27,9 @@ GREY = (0.7, 0.7, 0.7)  # What every node is colored when no feature is selected
 # The edge "feature" that draws every edge in its child node's color (see
 # EdgeColormap). Not None, which means one flat color, as it does for nodes.
 SAME_AS_NODES = "__same_as_nodes__"
+# An int feature with at most this many distinct values is colored as
+# categories rather than as a gradient (see make_node_color_source).
+MAX_CATEGORIES = 20
 
 
 @dataclass(frozen=True)
@@ -125,8 +128,7 @@ class CategoricalColorSource(ColorSource):
         self._cyclic_colormap = label_colormap(
             num_colors, seed=seed, background_value=0
         )
-        self._choice = RANDOM_IDS
-        self._order = np.arange(self.ID_CYCLE)
+        self.choice = RANDOM_IDS
 
     @property
     def choice(self) -> str:
@@ -178,10 +180,7 @@ class CategoricalColorSource(ColorSource):
         arguments a random cycle is drawn, matching the argument-less
         `ColorSource.shuffle` that the "shuffle colors" button calls."""
         if self._choice != RANDOM_IDS:
-            order = self._order
-            while np.array_equal(order, self._order):
-                order = np.random.permutation(self.ID_CYCLE)
-            self._order = order
+            self._order = np.random.permutation(self.ID_CYCLE)
             return
         if num_colors is None:
             num_colors = random.randint(49, 69)
@@ -297,11 +296,6 @@ class GradientColorSource(ColorSource):
         self.colormap = ensure_colormap(names[index % len(names)])
 
 
-# An int feature with at most this many distinct values is colored as
-# categories rather than as a gradient (see make_node_color_source).
-MAX_CATEGORIES = 20
-
-
 class PaletteColorSource(ColorSource):
     """A fixed palette for categorical features with few values (small int
     codes, text), one palette color per distinct value.
@@ -348,7 +342,7 @@ class PaletteColorSource(ColorSource):
         arr = np.atleast_1d(np.asarray(values, dtype=object))
         colors = np.empty((len(arr), 4))
         colors[:] = (*GREY, 1.0)
-        palette = palette_colors(self.palette, self._n_colors)[self._order]
+        palette = palette_colors(self._choice, self._n_colors)[self._order]
         # a dict lookup per value rather than np.unique, which sorts and so
         # raises on values that do not compare (text next to a NaN, mixed
         # types). Missing and unseen values get -1 and stay GREY.
@@ -364,11 +358,11 @@ class PaletteColorSource(ColorSource):
 
     @property
     def choice(self) -> str:
-        return self.palette
+        return self._choice
 
     @choice.setter
     def choice(self, name: str) -> None:
-        self.palette = name
+        self._choice = name
         # which palette color each slot gets; in order until shuffled
         self._order = np.arange(len(palette_colors(name, self._n_colors)))
 
@@ -377,7 +371,7 @@ class PaletteColorSource(ColorSource):
         in their current (shuffled) order for the palette in use, in palette
         order, as picking it would give, for the others."""
         colors = palette_colors(name, self._n_colors)
-        return colors[self._order] if name == self.palette else colors
+        return colors[self._order] if name == self._choice else colors
 
     def shuffle(self) -> None:
         """Deal the same palette's colors out to the categories in a new order.
@@ -1009,7 +1003,7 @@ class EdgeColormap:
                 )
                 self._color_source.fit(values)
                 targets = df[target_key].to_numpy().astype(np.int64)
-                rgb = np.asarray(self._color_source.map(values))[:, :3]
+                rgb = self._color_source.map(values)[:, :3]
                 order = np.argsort(targets)
                 targets, rgb = targets[order], rgb[order]
         self._lookup = (targets, rgb)

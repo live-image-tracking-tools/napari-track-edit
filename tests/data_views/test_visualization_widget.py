@@ -349,17 +349,10 @@ class TestColorByWidget:
     """The "Color by" dropdown: what it offers and what picking one does."""
 
     @pytest.fixture
-    def group(self, visualization_widget):
+    def group(self, visualization_widget, add_feature):
         _widget, tracks_viewer = visualization_widget
-        tracks_viewer.tracks.add_feature(
-            "my_group",
-            {
-                "feature_type": "node",
-                "value_type": "bool",
-                "num_values": 1,
-                "display_name": "my_group",
-                "default_value": False,
-            },
+        add_feature(
+            tracks_viewer.tracks, "my_group", "node", "bool", default_value=False
         )
         return "my_group"
 
@@ -381,18 +374,9 @@ class TestColorByWidget:
             "x",
         ]
 
-    def test_lists_text_features(self, visualization_widget):
+    def test_lists_text_features(self, visualization_widget, add_feature):
         widget, tracks_viewer = visualization_widget
-        tracks_viewer.tracks.add_feature(
-            "label",
-            {
-                "feature_type": "node",
-                "value_type": "str",
-                "num_values": 1,
-                "display_name": "Label",
-                "default_value": None,
-            },
-        )
+        add_feature(tracks_viewer.tracks, "label", "node", "str")
 
         widget.node_color_by_widget._populate()
 
@@ -471,18 +455,9 @@ class TestColorByWidget:
 
 class TestEdgeColorByWidget:
     @pytest.fixture
-    def edge_feature(self, visualization_widget):
+    def edge_feature(self, visualization_widget, add_feature):
         _widget, tracks_viewer = visualization_widget
-        tracks_viewer.tracks.add_feature(
-            "iou",
-            {
-                "feature_type": "edge",
-                "value_type": "float",
-                "num_values": 1,
-                "display_name": "IoU",
-                "default_value": None,
-            },
-        )
+        add_feature(tracks_viewer.tracks, "iou", "edge", "float", display_name="IoU")
         return "iou"
 
     def test_starts_on_same_as_nodes(self, visualization_widget):
@@ -576,21 +551,17 @@ class TestColormapPicker:
 
         assert widget.node_color_by_widget.colormap_combo.currentData() == GRADIENTS[1]
 
-    def test_lists_palettes_for_a_categorical_feature(self, visualization_widget):
+    def test_lists_palettes_for_a_categorical_feature(
+        self, visualization_widget, add_feature
+    ):
         widget, tracks_viewer = visualization_widget
-        tracks = tracks_viewer.tracks
-        tracks.add_feature(
+        add_feature(
+            tracks_viewer.tracks,
             "label",
-            {
-                "feature_type": "node",
-                "value_type": "str",
-                "num_values": 1,
-                "display_name": "Label",
-                "default_value": None,
-            },
+            "node",
+            "str",
+            lambda node: "a" if node == 1 else "b",
         )
-        for node in tracks.graph_solution.node_ids():
-            tracks.graph_solution.nodes[node]["label"] = "a" if node == 1 else "b"
 
         tracks_viewer.set_node_color_feature("label")
         picker = widget.node_color_by_widget.colormap_combo
@@ -603,32 +574,19 @@ class TestColormapPicker:
             tracks_viewer.node_colormap.color_source.choice == CATEGORICAL_PALETTES[1]
         )
 
-    def test_edge_picker_sets_the_edge_colormap(self, visualization_widget):
+    def test_edge_picker_sets_the_edge_colormap(
+        self, visualization_widget, add_feature
+    ):
         widget, tracks_viewer = visualization_widget
-        tracks = tracks_viewer.tracks
-        tracks.add_feature(
-            "iou",
-            {
-                "feature_type": "edge",
-                "value_type": "float",
-                "num_values": 1,
-                "display_name": "IoU",
-                "default_value": None,
-            },
-        )
+        add_feature(tracks_viewer.tracks, "iou", "edge", "float")
         tracks_viewer.set_edge_color_feature("iou")
-        node_choice_before = getattr(
-            tracks_viewer.node_colormap.color_source, "choice", None
-        )
+        node_choice_before = tracks_viewer.node_colormap.color_source.choice
 
         picker = widget.edge_color_by_widget.colormap_combo
         picker.setCurrentIndex(picker.findData("turbo"))
 
         assert tracks_viewer.edge_colormap.color_source.choice == "turbo"
-        assert (
-            getattr(tracks_viewer.node_colormap.color_source, "choice", None)
-            == node_choice_before
-        )
+        assert tracks_viewer.node_colormap.color_source.choice == node_choice_before
 
     def test_edge_picker_hidden_for_same_as_nodes(self, visualization_widget):
         widget, _tracks_viewer = visualization_widget
@@ -676,18 +634,9 @@ class TestRememberedColormap:
 
         assert tracks_viewer.node_colormap.color_source.choice == "magma"
 
-    def test_edges_remember_their_own_colormap(self, visualization_widget):
+    def test_edges_remember_their_own_colormap(self, visualization_widget, add_feature):
         _widget, tracks_viewer = visualization_widget
-        tracks_viewer.tracks.add_feature(
-            "iou",
-            {
-                "feature_type": "edge",
-                "value_type": "float",
-                "num_values": 1,
-                "display_name": "IoU",
-                "default_value": None,
-            },
-        )
+        add_feature(tracks_viewer.tracks, "iou", "edge", "float")
         tracks_viewer.set_edge_color_feature("iou")
         tracks_viewer.set_edge_colormap_choice("turbo")
 

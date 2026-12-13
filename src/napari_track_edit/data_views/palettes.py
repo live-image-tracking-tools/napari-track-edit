@@ -51,9 +51,6 @@ CATEGORICAL_PALETTES: tuple[str, ...] = (
 RANDOM_IDS = "random"
 ID_PALETTES: tuple[str, ...] = (RANDOM_IDS, *GENERATED_PALETTES)
 
-# The palette used for more categories than any fixed-size palette has colors.
-_UNBOUNDED_PALETTE = "hues"
-
 
 def hue_palette(
     n: int,
@@ -94,4 +91,4 @@ def palette_for(n_categories: int) -> str:
     for name in CATEGORICAL_PALETTES:
         if name not in GENERATED_PALETTES and len(palette_colors(name)) >= n_categories:
             return name
-    return _UNBOUNDED_PALETTE
+    return "hues"

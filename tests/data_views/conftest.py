@@ -74,3 +74,43 @@ def _qt_viewer(qapp, request):
     Application.destroy(app_name)
     _initialize_plugins.cache_clear()
     init_qactions.cache_clear()
+
+
+@pytest.fixture
+def add_feature():
+    """A function that adds a single-valued feature to a Tracks object, with
+    `values(node)` set on every node, or `values(target node)` on every edge."""
+
+    def _add(
+        tracks,
+        key,
+        feature_type,
+        value_type,
+        values=None,
+        default_value=None,
+        display_name=None,
+    ):
+        tracks.add_feature(
+            key,
+            {
+                "feature_type": feature_type,
+                "value_type": value_type,
+                "num_values": 1,
+                "display_name": display_name or key,
+                "default_value": default_value,
+            },
+        )
+        if values is None:
+            return
+        graph = tracks.graph_solution
+        if feature_type == "node":
+            for node in graph.node_ids():
+                graph.nodes[node][key] = values(node)
+        else:
+            df = graph.edge_attrs(attr_keys=["edge_id", "target_id"])
+            graph.update_edge_attrs(
+                edge_ids=df["edge_id"].to_list(),
+                attrs={key: [values(t) for t in df["target_id"].to_list()]},
+            )
+
+    return _add

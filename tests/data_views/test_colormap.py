@@ -45,6 +45,22 @@ def _tracks_subset(tracks, nodes):
     return TracksSubset()
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        BinaryColorSource(),
+        CategoricalColorSource(),
+        ConstantColorSource(),
+        GradientColorSource(),
+        PaletteColorSource.for_values([1]),
+    ],
+    ids=lambda source: type(source).__name__,
+)
+def test_scalar_maps_to_a_single_rgba(source):
+    # matches napari's colormaps, which NodeColormap.map relies on
+    assert source.map(np.asarray(1)).shape == (4,)
+
+
 class TestGradientColorSource:
     def test_ends_of_the_range_get_the_ends_of_the_colormap(self):
         source = GradientColorSource()
@@ -71,11 +87,6 @@ class TestGradientColorSource:
         assert np.allclose(colors[0], (*GREY, 1.0))
         assert np.allclose(colors[2], (*GREY, 1.0))
         assert not np.allclose(colors[1], (*GREY, 1.0))
-
-    def test_scalar_in_scalar_out(self):
-        source = GradientColorSource()
-
-        assert source.map(0.5).shape == (4,)
 
     def test_fit_sets_the_limits_to_the_finite_range(self):
         source = GradientColorSource()
@@ -768,10 +779,6 @@ class TestBinaryColorSource:
 
         assert np.array_equal(colors[0], colors[1])
 
-    def test_scalar_maps_to_a_single_rgba(self):
-        # matches napari's colormaps, which NodeColormap.map relies on
-        assert BinaryColorSource().map(np.asarray(True)).shape == (4,)
-
     def test_shuffle_picks_two_new_colors(self):
         source = BinaryColorSource()
         before = (source.false_color.copy(), source.true_color.copy())
@@ -883,9 +890,6 @@ class TestConstantColorSource:
         assert np.all(colors == colors[0])
         assert np.allclose(colors[0][:3], GREY)
 
-    def test_scalar_maps_to_a_single_rgba(self):
-        assert ConstantColorSource().map(np.asarray(3)).shape == (4,)
-
     def test_shuffle_keeps_the_color(self):
         # "None" means one flat grey; shuffling must not turn it into a color
         source = ConstantColorSource()
@@ -991,26 +995,6 @@ def _add_area_feature(tracks):
     }
 
 
-def _add_edge_feature(tracks, key, value_type, values_by_target):
-    """Add an edge feature and set it on every edge, by the edge's target."""
-    tracks.add_feature(
-        key,
-        {
-            "feature_type": "edge",
-            "value_type": value_type,
-            "num_values": 1,
-            "display_name": key,
-            "default_value": None,
-        },
-    )
-    graph = tracks.graph_solution
-    df = graph.edge_attrs(attr_keys=["edge_id", "target_id"])
-    graph.update_edge_attrs(
-        edge_ids=df["edge_id"].to_list(),
-        attrs={key: [values_by_target(t) for t in df["target_id"].to_list()]},
-    )
-
-
 class TestEdgeColormap:
     def test_inactive_by_default(self, solution_tracks_2d):
         cmap = EdgeColormap()
@@ -1019,8 +1003,10 @@ class TestEdgeColormap:
         assert not cmap.active
         assert np.all(cmap.get_colors([2, 3]) == 0)
 
-    def test_numeric_feature_is_a_gradient_over_its_range(self, solution_tracks_2d):
-        _add_edge_feature(solution_tracks_2d, "cost", "float", float)
+    def test_numeric_feature_is_a_gradient_over_its_range(
+        self, solution_tracks_2d, add_feature
+    ):
+        add_feature(solution_tracks_2d, "cost", "edge", "float", float)
         cmap = EdgeColormap()
         cmap.set_tracks(solution_tracks_2d)
 
@@ -1034,8 +1020,8 @@ class TestEdgeColormap:
         assert np.allclose(colors[np.argmin(targets)], ends[0])
         assert np.allclose(colors[np.argmax(targets)], ends[1])
 
-    def test_bool_feature_gets_two_colors(self, solution_tracks_2d):
-        _add_edge_feature(solution_tracks_2d, "flag", "bool", lambda t: t % 2 == 0)
+    def test_bool_feature_gets_two_colors(self, solution_tracks_2d, add_feature):
+        add_feature(solution_tracks_2d, "flag", "edge", "bool", lambda t: t % 2 == 0)
         cmap = EdgeColormap()
         cmap.set_tracks(solution_tracks_2d)
 
@@ -1048,17 +1034,19 @@ class TestEdgeColormap:
         for target, rgba in zip(targets, cmap.get_colors(targets), strict=True):
             assert np.allclose(rgba[:3], PINK if target % 2 == 0 else GREY)
 
-    def test_node_without_incoming_edge_is_transparent(self, solution_tracks_2d):
-        _add_edge_feature(solution_tracks_2d, "cost", "float", float)
+    def test_node_without_incoming_edge_is_transparent(
+        self, solution_tracks_2d, add_feature
+    ):
+        add_feature(solution_tracks_2d, "cost", "edge", "float", float)
         cmap = EdgeColormap()
         cmap.set_tracks(solution_tracks_2d)
         cmap.set_feature("cost")
 
         assert np.all(cmap.get_colors([1]) == 0)  # node 1 is a root
 
-    def test_edge_feature_keys(self, solution_tracks_2d):
-        _add_edge_feature(solution_tracks_2d, "cost", "float", float)
-        _add_edge_feature(solution_tracks_2d, "flag", "bool", lambda t: True)
+    def test_edge_feature_keys(self, solution_tracks_2d, add_feature):
+        add_feature(solution_tracks_2d, "cost", "edge", "float", float)
+        add_feature(solution_tracks_2d, "flag", "edge", "bool", lambda t: True)
 
         keys = edge_color_feature_keys(solution_tracks_2d)
 
@@ -1120,29 +1108,13 @@ class TestPositionAxes:
         assert "y" in keys and "x" in keys
 
 
-def _add_node_feature(tracks, key, value_type, value_of_node):
-    """Add a node feature with a value per node."""
-    tracks.add_feature(
-        key,
-        {
-            "feature_type": "node",
-            "value_type": value_type,
-            "num_values": 1,
-            "display_name": key,
-            "default_value": None,
-        },
-    )
-    for node in tracks.graph_solution.node_ids():
-        tracks.graph_solution.nodes[node][key] = value_of_node(node)
-
-
 class TestPaletteColorSource:
     def test_one_palette_color_per_value_in_sorted_order(self):
         source = PaletteColorSource.for_values(["b", "a", "c", "a"])
 
         colors = source.map(np.asarray(["a", "b", "c"], dtype=object))
 
-        assert source.palette == "tab10"
+        assert source.choice == "tab10"
         assert np.allclose(colors[:, :3], palette_colors("tab10")[:3])
 
     def test_missing_values_are_grey(self):
@@ -1189,7 +1161,7 @@ class TestPaletteColorSource:
         assert np.allclose(source.map(5), (*GREY, 1.0))
 
     def test_more_than_ten_categories_get_tab20(self):
-        assert PaletteColorSource.for_values(range(15)).palette == "tab20"
+        assert PaletteColorSource.for_values(range(15)).choice == "tab20"
 
     def test_shuffle_keeps_the_palette_and_deals_new_colors(self):
         source = PaletteColorSource.for_values([1, 2, 3])
@@ -1198,7 +1170,7 @@ class TestPaletteColorSource:
         source.shuffle()
 
         after = source.map(np.asarray([1, 2, 3]))
-        assert source.palette == "tab10"
+        assert source.choice == "tab10"
         assert not np.allclose(after, before)
         # still distinct colors, all from the same palette
         assert len({tuple(c) for c in after[:, :3].round(6)}) == 3
@@ -1215,23 +1187,22 @@ class TestPaletteColorSource:
             source.map(np.asarray([1, 2]))[:, :3], palette_colors("tab20")[:2]
         )
 
-    def test_scalar_in_scalar_out(self):
-        assert PaletteColorSource.for_values([1]).map(1).shape == (4,)
-
 
 class TestValueFeatureDetection:
-    def test_int_feature_with_few_values_is_categorical(self, solution_tracks_2d):
-        _add_node_feature(solution_tracks_2d, "cell_type", "int", lambda n: n % 2)
+    def test_int_feature_with_few_values_is_categorical(
+        self, solution_tracks_2d, add_feature
+    ):
+        add_feature(solution_tracks_2d, "cell_type", "node", "int", lambda n: n % 2)
 
         source = make_node_color_source(solution_tracks_2d, "cell_type")
 
         assert isinstance(source, PaletteColorSource)
 
     def test_int_feature_with_many_values_is_a_gradient(
-        self, solution_tracks_2d, monkeypatch
+        self, solution_tracks_2d, monkeypatch, add_feature
     ):
         monkeypatch.setattr("napari_track_edit.data_views.colormap.MAX_CATEGORIES", 2)
-        _add_node_feature(solution_tracks_2d, "count", "int", lambda n: n)
+        add_feature(solution_tracks_2d, "count", "node", "int", lambda n: n)
 
         source = make_node_color_source(solution_tracks_2d, "count")
 
@@ -1245,25 +1216,27 @@ class TestValueFeatureDetection:
 
         assert isinstance(source, GradientColorSource)
 
-    def test_float_feature_is_a_gradient(self, solution_tracks_2d):
-        _add_node_feature(solution_tracks_2d, "score", "float", lambda n: n % 2)
+    def test_float_feature_is_a_gradient(self, solution_tracks_2d, add_feature):
+        add_feature(solution_tracks_2d, "score", "node", "float", lambda n: n % 2)
 
         source = make_node_color_source(solution_tracks_2d, "score")
 
         assert isinstance(source, GradientColorSource)
 
-    def test_text_feature_is_offered_and_categorical(self, solution_tracks_2d):
-        _add_node_feature(
-            solution_tracks_2d, "label", "str", lambda n: "a" if n < 3 else "b"
+    def test_text_feature_is_offered_and_categorical(
+        self, solution_tracks_2d, add_feature
+    ):
+        add_feature(
+            solution_tracks_2d, "label", "node", "str", lambda n: "a" if n < 3 else "b"
         )
 
         assert "label" in node_value_feature_keys(solution_tracks_2d)
         source = make_node_color_source(solution_tracks_2d, "label")
         assert isinstance(source, PaletteColorSource)
 
-    def test_text_feature_colors_nodes_per_value(self, solution_tracks_2d):
-        _add_node_feature(
-            solution_tracks_2d, "label", "str", lambda n: "a" if n < 3 else "b"
+    def test_text_feature_colors_nodes_per_value(self, solution_tracks_2d, add_feature):
+        add_feature(
+            solution_tracks_2d, "label", "node", "str", lambda n: "a" if n < 3 else "b"
         )
         cmap = NodeColormap()
         cmap.set_tracks(solution_tracks_2d)
@@ -1274,9 +1247,11 @@ class TestValueFeatureDetection:
         assert np.allclose(cmap.get_color(1)[:3], tab10[0])
         assert np.allclose(cmap.get_color(4)[:3], tab10[1])
 
-    def test_a_new_value_after_an_edit_keeps_the_old_colors(self, solution_tracks_2d):
-        _add_node_feature(
-            solution_tracks_2d, "label", "str", lambda n: "b" if n < 3 else "c"
+    def test_a_new_value_after_an_edit_keeps_the_old_colors(
+        self, solution_tracks_2d, add_feature
+    ):
+        add_feature(
+            solution_tracks_2d, "label", "node", "str", lambda n: "b" if n < 3 else "c"
         )
         cmap = NodeColormap()
         cmap.set_tracks(solution_tracks_2d)
@@ -1289,9 +1264,9 @@ class TestValueFeatureDetection:
         assert np.allclose(cmap.get_colors([1, 4]), before)
         assert not np.allclose(cmap.get_color(5)[:3], GREY)
 
-    def test_edge_text_feature_is_categorical(self, solution_tracks_2d):
-        _add_edge_feature(
-            solution_tracks_2d, "kind", "str", lambda t: "x" if t % 2 else "y"
+    def test_edge_text_feature_is_categorical(self, solution_tracks_2d, add_feature):
+        add_feature(
+            solution_tracks_2d, "kind", "edge", "str", lambda t: "x" if t % 2 else "y"
         )
 
         assert "kind" in edge_color_feature_keys(solution_tracks_2d)
