@@ -282,16 +282,6 @@ def extract_sorted_tracks(
     return df, x_axis_order
 
 
-def find_root(track_id: int, parent_map: dict) -> int:
-    """Function to find the root associated with a track by tracing its lineage"""
-
-    # Keep traversing a track is found where parent_track_id == 0 (i.e., it's a root)
-    current_track = track_id
-    while parent_map.get(current_track) != 0:
-        current_track = parent_map.get(current_track)
-    return current_track
-
-
 def order_roots_by_prev(prev_axis_order: list[int], roots: list[int]) -> list[int]:
     """Order a list of root nodes by the previous order, insert missing orders immediately
     to the right of the closest smaller numerical element.
