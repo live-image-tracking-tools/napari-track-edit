@@ -304,6 +304,25 @@ def test_empty_annotator_is_refused(loaded):
     assert load_annotator() == before
 
 
+def test_unchanged_annotator_writes_no_line(loaded):
+    tracks_list, tracks = loaded
+    log = row(tracks_list).history.log_path
+    UserDeleteNode(tracks, 4)
+    tracks_list.annotator_line.editingFinished.emit()  # focus left, nothing typed
+    tracks_list.close_history()
+    assert "annotator" not in types(log)
+
+
+def test_new_logs_use_the_stored_annotator_not_the_unconfirmed_field(geff_path, viewer):
+    tracks_list = TracksList()
+    tracks_list.annotator_line.setText("")  # cleared, not confirmed yet
+    tracks_list._add_loaded((import_from_geff(geff_path), "tracks", geff_path))
+    UserDeleteNode(row(tracks_list).tracks, 4)
+    log = row(tracks_list).history.log_path
+    tracks_list.close_history()
+    assert read_lines(log)[0]["annotator"] == load_annotator()
+
+
 # ---------------------------------------------------------------------------
 # groups
 # ---------------------------------------------------------------------------
@@ -378,22 +397,3 @@ def test_loading_tracks_with_groups_writes_no_log_line(
     log = row(tracks_viewer.tracks_list).history.log_path
     tracks_viewer.tracks_list.close_history()
     assert not log.exists()
-
-
-def test_unchanged_annotator_writes_no_line(loaded):
-    tracks_list, tracks = loaded
-    log = row(tracks_list).history.log_path
-    UserDeleteNode(tracks, 4)
-    tracks_list.annotator_line.editingFinished.emit()  # focus left, nothing typed
-    tracks_list.close_history()
-    assert "annotator" not in types(log)
-
-
-def test_new_logs_use_the_stored_annotator_not_the_unconfirmed_field(geff_path, viewer):
-    tracks_list = TracksList()
-    tracks_list.annotator_line.setText("")  # cleared, not confirmed yet
-    tracks_list._add_loaded((import_from_geff(geff_path), "tracks", geff_path))
-    UserDeleteNode(row(tracks_list).tracks, 4)
-    log = row(tracks_list).history.log_path
-    tracks_list.close_history()
-    assert read_lines(log)[0]["annotator"] == load_annotator()

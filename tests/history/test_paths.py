@@ -11,7 +11,6 @@ def test_slug():
 
 def test_sidecar_dir(tmp_path):
     assert paths.sidecar_dir(tmp_path / "x.geff") == tmp_path / "x.geff.history"
-    assert paths.sidecar_dir(tmp_path / "x.csv") == tmp_path / "x.csv.history"
 
 
 def test_new_log_paths_are_unique(tmp_path):

@@ -38,7 +38,7 @@ def default_annotator() -> str:
     """The OS username, or "unknown" if it cannot be determined."""
     try:
         return getpass.getuser()
-    except Exception:  # noqa: BLE001 - getuser raises various errors without a user
+    except (OSError, KeyError, ImportError):  # no user name found (ImportError: no pwd)
         return "unknown"
 
 
@@ -54,8 +54,8 @@ def store_annotator(name: str) -> None:
 
 
 class _NotifyHandler(logging.Handler):
-    """Show warnings of the funtracks recorder (a failed log, a partial edit) in
-    napari, since the user would otherwise not notice that recording stopped."""
+    """Show warnings of the funtracks recorder in napari, since the user would
+    otherwise not notice that recording stopped."""
 
     def emit(self, record: logging.LogRecord) -> None:
         show_warning(record.getMessage())
@@ -98,7 +98,7 @@ class HistorySession:
         self._is_sql = database is not None
         source = database if database is not None else source_path
         directory = sidecar_dir(source) if source is not None else None
-        self._recorder = self._start(directory, source)
+        self._recorder = self._start(self._log_path_in(directory), source)
 
     @property
     def log_path(self) -> Path:
@@ -132,7 +132,7 @@ class HistorySession:
         self._recorder.mark_saved(path, next_log)
         self._recorder.close()
         self._previous_log = previous
-        self._recorder = self._start(directory, path, log_path=next_log)
+        self._recorder = self._start(next_log, path)
 
     def close(self) -> None:
         """Finish the log. Safe to call more than once."""
@@ -149,15 +149,10 @@ class HistorySession:
             )
         return fallback
 
-    def _start(
-        self,
-        directory: Path | None,
-        source: Path | None,
-        log_path: Path | None = None,
-    ) -> HistoryRecorder:
+    def _start(self, log_path: Path, source: Path | None) -> HistoryRecorder:
         return HistoryRecorder(
             self.tracks,
-            log_path if log_path is not None else self._log_path_in(directory),
+            log_path,
             annotator=self._annotator,
             source=source,
             provenance_packages=["napari-track-edit"],

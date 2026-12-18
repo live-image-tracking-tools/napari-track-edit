@@ -275,17 +275,20 @@ class CollectionWidget(QWidget):
                 self._drop_row(item)
         for name in group_names:
             if name not in rows:
-                row = self._append_row(name, select=False)
-                row.collection = set(self._nodes_in_group(name))
-                row.update_node_count(len(row.collection))
+                self._append_row_from_graph(name, select=False)
 
-    def _nodes_in_group(self, group_name: str) -> list[Any]:
+    def _append_row_from_graph(self, name: str, select: bool) -> None:
+        """Add a row for an existing group, with its members read from the graph."""
         tracks = self.tracks_viewer.tracks
-        return [
-            node
-            for node in tracks.graph_solution.node_ids()
-            if tracks.get_node_attr(node, group_name)
-        ]
+        node_ids = tracks.graph_solution.node_ids()
+        values = tracks.get_nodes_attr(node_ids, name)
+        row = self._append_row(name, select=select)
+        row.collection = {
+            node for node, value in zip(node_ids, values, strict=True) if value
+        }
+        row.update_node_count(
+            len(row.collection - self.tracks_viewer.selected_nodes.deleted_items)
+        )
 
     def retrieve_existing_groups(self) -> None:
         """Create collections based on the node attributes"""
@@ -298,31 +301,8 @@ class CollectionWidget(QWidget):
             # nothing is loaded, so the cleared list above is the whole answer
             return
 
-        # find existing group features on Tracks
-        group_features = [
-            (group_name, group_dict)
-            for group_name, group_dict in self.tracks_viewer.tracks.features.items()
-            if group_dict["value_type"] == "bool" and group_name != "solution"
-        ]
-        group_dict = {}
-        for group_name, _ in group_features:
-            if group_name not in group_dict:
-                nodes = [
-                    node
-                    for node in self.tracks_viewer.tracks.graph_solution.node_ids()
-                    if self.tracks_viewer.tracks.get_node_attr(node, group_name)
-                ]
-                group_dict[group_name] = nodes
-                self._append_row(group_name, select=True)
-                self.selected_collection.collection = set(group_dict[group_name])
-                nodes = [
-                    n
-                    for n in self.selected_collection.collection
-                    if n not in self.tracks_viewer.selected_nodes.deleted_items
-                ]
-                self.selected_collection.update_node_count(
-                    len(nodes)
-                )  # update node count
+        for group_name in self._group_names():
+            self._append_row_from_graph(group_name, select=True)
 
         self._update_buttons_and_node_count()
 
@@ -465,14 +445,13 @@ class CollectionWidget(QWidget):
             show_warning(f"Cannot create group {name!r}: that name already exists.")
             return
 
-        # Creating the feature is an undoable action; its refresh may already add
-        # the row (see _sync_rows_with_features).
+        # Undoable; its refresh adds the row (see _sync_rows_with_features)
         new_feature: Feature = {
-            "feature_type": "node",  # This is a node feature
-            "value_type": "bool",  # The feature is a boolean
-            "num_values": 1,  # Each node has one value for this feature
+            "feature_type": "node",
+            "value_type": "bool",
+            "num_values": 1,
             "display_name": name,
-            "default_value": False,  # Default value for nodes without this feature
+            "default_value": False,
         }
         try:
             UserAddFeature(self.tracks_viewer.tracks, name, new_feature)
@@ -480,12 +459,8 @@ class CollectionWidget(QWidget):
             show_warning(f"Cannot create group {name!r}: {e}")
             return
 
-        item = self._row_names().get(name)
-        if item is None:
-            self._append_row(name, select=False)
-            item = self._row_names()[name]
         if select:
-            self.collection_list.setCurrentItem(item)
+            self.collection_list.setCurrentItem(self._row_names()[name])
 
     def _append_row(self, name: str, select: bool) -> CollectionButton:
         """Add a row for the group ``name`` at the end of the list."""
@@ -514,15 +489,11 @@ class CollectionWidget(QWidget):
         """
 
         group_name = self.collection_list.itemWidget(item).name.text()
-        if group_name in self.tracks_viewer.tracks.features:
-            # Undoable; its refresh already drops the row (see _sync_rows_with_features)
-            try:
-                UserDeleteFeature(self.tracks_viewer.tracks, group_name)
-            except ValueError as e:
-                show_warning(f"Cannot delete group {group_name!r}: {e}")
-                return
-        if group_name in self._row_names():
-            self._drop_row(item)
+        # Undoable; its refresh drops the row (see _sync_rows_with_features)
+        try:
+            UserDeleteFeature(self.tracks_viewer.tracks, group_name)
+        except ValueError as e:
+            show_warning(f"Cannot delete group {group_name!r}: {e}")
 
     def _drop_row(self, item: QListWidgetItem) -> None:
         """Remove the row of a group that no longer exists, and stop showing it."""
