@@ -91,7 +91,7 @@ def test_log_next_to_loaded_geff_replays(loaded, geff_path):
         "session_end",
     ]
     start = lines[0]
-    assert start["source"] == {"kind": "geff", "path": str(geff_path)}
+    assert start["source"] == str(geff_path)
     assert start["annotator"] == load_annotator()
     assert "napari-track-edit" in start["versions"]
 
@@ -109,7 +109,7 @@ def test_tracks_without_source_log_to_fallback(solution_tracks_2d, viewer):
 
     UserDeleteNode(solution_tracks_2d, 4)
     tracks_list.close_history()
-    assert read_lines(log)[0]["source"] == {"kind": "none", "path": None}
+    assert read_lines(log)[0]["source"] is None
 
 
 def test_unwritable_sidecar_falls_back_with_warning(geff_path, viewer, monkeypatch):
@@ -212,7 +212,7 @@ def test_save_starts_a_new_log_next_to_the_saved_geff(loaded, tmp_path):
     tracks_list.close_history()
     start = read_lines(new_log)[0]
     assert start["previous_log"] == str(old_log)
-    assert start["source"] == {"kind": "geff", "path": str(saved)}
+    assert start["source"] == str(saved)
 
     # The new log replays onto the saved geff
     baseline = import_from_geff(saved)
@@ -261,7 +261,7 @@ def test_database_tracks_keep_logging_next_to_the_database(graph_2d, tmp_path, v
         "action",
         "session_end",
     ]
-    assert lines[0]["source"] == {"kind": "sql", "path": str(db)}
+    assert lines[0]["source"] == str(db)
 
 
 # ---------------------------------------------------------------------------
