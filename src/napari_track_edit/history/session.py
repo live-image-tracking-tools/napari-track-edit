@@ -10,7 +10,7 @@ from __future__ import annotations
 import getpass
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from funtracks.history import HistoryRecorder
 from napari.utils.notifications import show_warning
@@ -67,14 +67,6 @@ def _install_notify_handler() -> None:
         funtracks_logger.addHandler(_NotifyHandler(level=logging.WARNING))
 
 
-def _source_kind(path: Path) -> str:
-    if path.suffix == ".geff":
-        return "geff"
-    if path.suffix == ".csv":
-        return "csv"
-    return "other"
-
-
 class HistorySession:
     """Record the edits of one tracks object to a history log.
 
@@ -103,16 +95,9 @@ class HistorySession:
         self._annotator = annotator
         self._previous_log: Path | None = None
         database = sql_database_path(tracks) if is_sql_backed(tracks) else None
-        if database is not None:
-            source = {"kind": "sql", "path": str(database)}
-            directory = sidecar_dir(database)
-        elif source_path is not None:
-            source = {"kind": _source_kind(source_path), "path": str(source_path)}
-            directory = sidecar_dir(source_path)
-        else:
-            source = {"kind": "none", "path": None}
-            directory = None
-        self._kind = source["kind"]
+        self._is_sql = database is not None
+        source = database if database is not None else source_path
+        directory = sidecar_dir(source) if source is not None else None
         self._recorder = self._start(directory, source)
 
     @property
@@ -136,20 +121,18 @@ class HistorySession:
         Args:
             path (Path): The geff store the tracks were saved to.
         """
-        if self._kind == "sql":
+        if self._is_sql:
             self._recorder.mark_saved(path, self.log_path)
             return
         # A session without edits leaves no file; link past it to the last real log
         old_log = self.log_path
         previous = old_log if old_log.exists() else self._previous_log
-        source = {"kind": "geff", "path": str(path)}
         directory = sidecar_dir(path)
         next_log = self._log_path_in(directory)
         self._recorder.mark_saved(path, next_log)
         self._recorder.close()
         self._previous_log = previous
-        self._kind = source["kind"]
-        self._recorder = self._start(directory, source, log_path=next_log)
+        self._recorder = self._start(directory, path, log_path=next_log)
 
     def close(self) -> None:
         """Finish the log. Safe to call more than once."""
@@ -169,7 +152,7 @@ class HistorySession:
     def _start(
         self,
         directory: Path | None,
-        source: dict[str, Any],
+        source: Path | None,
         log_path: Path | None = None,
     ) -> HistoryRecorder:
         return HistoryRecorder(
