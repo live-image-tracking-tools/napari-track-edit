@@ -247,19 +247,20 @@ name on this computer. It is stored with every log, so anyone who receives the l
 (e.g. together with the tracks) can see it. Type a different name or a pseudonym to use
 that instead; it is remembered for next time.
 
-**Recovering edits after a crash.** The ``funtracks`` command line applies a log to the
-tracks it started from, and writes the result to a new geff:
+**Recovering edits after a crash.** Apply the log with ``funtracks`` to the tracks it
+started from, and write the result to a new geff:
 
-.. code-block:: bash
+.. code-block:: python
 
-    funtracks history replay embryo.geff.history/20261119T140211_jane.jsonl \
-        --base embryo.geff --out embryo_recovered.geff
+    from funtracks.history import replay
+    from funtracks.import_export import import_from_geff, write_to_geff
 
-It refuses to run if the tracks are not the ones the log started from. Logs of tracks in a
-database are for reference only: the database already holds the edits.
+    tracks = import_from_geff("embryo.geff")
+    replay(tracks, "embryo.geff.history/20261119T140211_jane.jsonl")
+    write_to_geff(tracks, "embryo_recovered.geff")
 
-**Annotator activity.** ``funtracks history summary <logs>`` lists, per annotator and per
-session, how many edits of each kind were made and how much time was spent editing.
+``replay`` refuses to run if the tracks are not the ones the log started from. Logs of
+tracks in a database are for reference only: the database already holds the edits.
 
 Copying nodes from an external source
 *************************************

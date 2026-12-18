@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 
 import pytest
-from funtracks.cli import compare_tracks
 from funtracks.history import replay
 from funtracks.import_export import import_from_geff, write_to_geff
 from funtracks.user_actions import UserDeleteEdge, UserDeleteNode
@@ -34,6 +33,14 @@ def read_lines(path: Path) -> list[dict]:
 
 def types(path: Path) -> list[str]:
     return [line["type"] for line in read_lines(path)]
+
+
+def assert_same_solution(a, b) -> None:
+    """Same nodes and edges; track id numbers may differ after a replay."""
+    assert set(a.graph_solution.node_ids()) == set(b.graph_solution.node_ids())
+    assert set(map(tuple, a.graph_solution.edge_list())) == set(
+        map(tuple, b.graph_solution.edge_list())
+    )
 
 
 @pytest.fixture
@@ -90,7 +97,7 @@ def test_log_next_to_loaded_geff_replays(loaded, geff_path):
 
     baseline = import_from_geff(geff_path)
     replay(baseline, log)
-    assert compare_tracks(baseline, tracks) == []
+    assert_same_solution(baseline, tracks)
 
 
 def test_tracks_without_source_log_to_fallback(solution_tracks_2d, viewer):
@@ -210,7 +217,7 @@ def test_save_starts_a_new_log_next_to_the_saved_geff(loaded, tmp_path):
     # The new log replays onto the saved geff
     baseline = import_from_geff(saved)
     replay(baseline, new_log)
-    assert compare_tracks(baseline, tracks) == []
+    assert_same_solution(baseline, tracks)
 
 
 def test_save_without_edits_links_past_the_empty_session(loaded, tmp_path):
