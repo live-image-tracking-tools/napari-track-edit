@@ -196,8 +196,8 @@ class HistorySession:
 
     def _log_path_in(self, directory: Path | None) -> Path:
         if directory is not None and is_writable(directory):
-            return new_log_path(directory, self._annotator)
-        fallback = new_log_path(fallback_dir(), self._annotator, prefix=self._name)
+            return new_log_path(directory)
+        fallback = new_log_path(fallback_dir(), prefix=self._name)
         if directory is not None:
             show_warning(
                 f"Cannot write the history log in {directory}; writing it to "

@@ -52,16 +52,18 @@ def is_writable(directory: Path) -> bool:
     return existing.is_dir() and os.access(existing, os.W_OK | os.X_OK)
 
 
-def new_log_path(directory: Path, annotator: str, prefix: str | None = None) -> Path:
-    """A fresh log file name in ``directory``: ``[<prefix>_]<timestamp>_<annotator>``.
+def new_log_path(directory: Path, prefix: str | None = None) -> Path:
+    """A fresh log file name in ``directory``: ``[<prefix>_]<timestamp>``.
+
+    The annotator is not in the name: it can change before the first edit, and the
+    log header records it.
 
     Args:
         directory (Path): The directory the log goes in.
-        annotator (str): Who is editing.
         prefix (str | None): Put in front of the name, to tell logs of different
             tracks apart in the shared fallback directory.
     """
-    stem = f"{datetime.now():%Y%m%dT%H%M%S}_{slug(annotator)}"
+    stem = f"{datetime.now():%Y%m%dT%H%M%S}"
     if prefix is not None:
         stem = f"{slug(prefix)}_{stem}"
     path = directory / f"{stem}{LOG_SUFFIX}"

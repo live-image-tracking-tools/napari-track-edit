@@ -14,8 +14,8 @@ def test_sidecar_dir(tmp_path):
 
 
 def test_new_log_paths_are_unique(tmp_path):
-    first = paths.new_log_path(tmp_path, "ann")
-    second = paths.new_log_path(tmp_path, "ann")
+    first = paths.new_log_path(tmp_path)
+    second = paths.new_log_path(tmp_path)
     assert first != second
     assert first.parent == tmp_path
     assert first.suffix == ".jsonl"

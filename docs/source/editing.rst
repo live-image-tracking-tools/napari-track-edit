@@ -231,7 +231,7 @@ are displayed.
 **Where the log is written.** Next to the file the tracks were loaded from, in a
 directory ending in ``.history``: tracks loaded from ``embryo.geff`` log to
 ``embryo.geff.history/``. Every session gets its own file, named after the time it
-started and the annotator, e.g. ``20261119T140211_jane.jsonl``. Tracks that do not come
+started, e.g. ``20261119T140211.jsonl``; the annotator name is stored inside it. Tracks that do not come
 from a file (e.g. made with Track from Scratch), or whose directory cannot be written,
 log to a ``history`` directory in the napari-track-edit data folder. The path is shown
 below the annotator name in the Results List. The file is only created at the first edit.
@@ -264,7 +264,7 @@ started from, and write the result to a new geff:
     from funtracks.import_export import import_from_geff, write_to_geff
 
     tracks = import_from_geff("embryo.geff")
-    replay(tracks, "embryo.geff.history/20261119T140211_jane.jsonl")
+    replay(tracks, "embryo.geff.history/20261119T140211.jsonl")
     write_to_geff(tracks, "embryo_recovered.geff")
 
 ``replay`` refuses to run if the tracks are not the ones the log started from. Logs of
