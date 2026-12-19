@@ -243,10 +243,12 @@ class CollectionWidget(QWidget):
             )  # update the count, but keep deleted nodes in the collection.
 
     def _group_names(self) -> list[str]:
-        """The node features of the tracks that are groups."""
+        """The node features of the tracks that are groups: bool node features. A bool
+        edge feature is not a group, and has no node column to read."""
+        node_features = self.tracks_viewer.tracks.features.node_features
         return [
             group_name
-            for group_name, group_dict in self.tracks_viewer.tracks.features.items()
+            for group_name, group_dict in node_features.items()
             if group_dict["value_type"] == "bool" and group_name != "solution"
         ]
 
@@ -546,7 +548,7 @@ class CollectionWidget(QWidget):
             tracks=self.tracks_viewer.tracks,
             name=group_name,
             nodes_to_keep=nodes_to_keep,
-            colormap=self.tracks_viewer.colormap,
+            node_colormap=self.tracks_viewer.node_colormap,
         )
 
     def _select_nodes(self, item: QListWidgetItem) -> None:
