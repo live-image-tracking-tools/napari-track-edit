@@ -245,7 +245,9 @@ to be able to replay that log later.
 **Annotator name.** The ``Annotator`` field in the Results List defaults to your user
 name on this computer. It is stored with every log, so anyone who receives the logs
 (e.g. together with the tracks) can see it. Type a different name or a pseudonym to use
-that instead; it is remembered for next time.
+that instead; it is remembered for next time. Each log also stores the full path of the
+file the tracks came from (which often contains your user name as well) and the versions
+of the software used.
 
 **Switching logging off.** Untick ``Log edits`` next to the annotator name to stop
 logging; this is remembered for next time. Edits made while it is off are in no log.

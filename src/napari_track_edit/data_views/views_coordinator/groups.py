@@ -461,6 +461,16 @@ class CollectionWidget(QWidget):
 
         if select:
             self.collection_list.setCurrentItem(self._row_names()[name])
+        # Suggest a free name, so that clicking Create again does not clash
+        self.group_name.setText(self._free_group_name())
+
+    def _free_group_name(self) -> str:
+        """The first of "new group", "new group 2", ... that is not a feature yet."""
+        taken = self.tracks_viewer.tracks.features
+        name, number = "new group", 2
+        while name in taken:
+            name, number = f"new group {number}", number + 1
+        return name
 
     def _append_row(self, name: str, select: bool) -> CollectionButton:
         """Add a row for the group ``name`` at the end of the list."""
@@ -504,12 +514,6 @@ class CollectionWidget(QWidget):
             self.selected_collection.name.text() == group_name
         ):
             self.selected_collection = None
-
-        # fall back to coloring by tracklet ID if this group was used for coloring
-        if self.tracks_viewer.color_feature_key == group_name:
-            self.tracks_viewer.set_color_feature(
-                self.tracks_viewer.tracks.features.tracklet_key
-            )
 
         # If we removed the last group while in 'group' mode, fall back to 'all'
         # so the viewer doesn't stay stuck on an empty group view.

@@ -391,8 +391,7 @@ class TracksList(QGroupBox):
         if history is None:
             self.history_label.setVisible(False)
             return
-        log = history.log_path if history.log_path is not None else "off"
-        self.history_label.setText(f"<i>History log: {log}</i>")
+        self.history_label.setText(f"<i>History log: {history.log_path or 'off'}</i>")
         self.history_label.setVisible(True)
 
     def _on_annotator_edited(self) -> None:
@@ -413,7 +412,11 @@ class TracksList(QGroupBox):
         """Store the choice and switch the history logs of all tracks on or off."""
         store_logging_enabled(enabled)
         for history in self._history_sessions:
-            history.set_enabled(enabled)
+            try:
+                history.set_enabled(enabled)
+            except Exception as e:  # noqa: BLE001 - logging must never block editing
+                logger.exception("Could not switch the history log")
+                show_warning(f"Could not switch the history log: {e}")
         self._update_history_label()
 
     def close_history(self) -> None:
@@ -523,9 +526,14 @@ class TracksList(QGroupBox):
             tracks (Tracks): The tracks it should now hold.
         """
         widget: TracksButton = self.tracks_list.itemWidget(item)
-        self._close_row_history(widget)
         widget.tracks = tracks
-        self._start_history(widget, widget.name.text(), source_path=None)
+        if widget.history is not None:
+            try:
+                widget.history.replaced(tracks)
+            except Exception as e:  # noqa: BLE001 - the export itself succeeded
+                logger.exception("Could not continue the history log after exporting")
+                show_warning(f"Edits from here on are not logged: {e}")
+                self._close_row_history(widget)
         if self.tracks_list.currentItem() is item:
             # Already selected, so setCurrentItem would not emit anything.
             self._selection_changed()

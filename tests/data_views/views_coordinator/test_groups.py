@@ -552,3 +552,17 @@ def test_deleting_the_group_being_colored_by_falls_back_to_track_ids(
 
     assert tracks_viewer.color_feature_key == tracks_viewer.tracks.features.tracklet_key
     tracks_viewer._refresh()  # must not raise
+
+
+def test_create_suggests_a_free_name_for_the_next_group(
+    viewer, solution_tracks_2d, qtbot
+):
+    tracks_viewer = TracksViewer.get_instance(viewer)
+    tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
+    widget = tracks_viewer.get_collection_widget()
+
+    qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+    assert widget.group_name.text() == "new group 2"
+    qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+    assert widget.group_name.text() == "new group 3"
+    assert {"new group", "new group 2"} <= set(tracks_viewer.tracks.features)

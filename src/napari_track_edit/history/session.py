@@ -103,13 +103,10 @@ class HistorySession:
         enabled: bool = True,
     ):
         _install_notify_handler()
-        self.tracks = tracks
         self._name = name
         self._annotator = annotator
         self._previous_log: Path | None = None
-        database = sql_database_path(tracks) if is_sql_backed(tracks) else None
-        self._is_sql = database is not None
-        self._source = database if database is not None else source_path
+        self._bind(tracks, source_path)
         self._recorder: HistoryRecorder | None = None
         self.set_enabled(enabled)
 
@@ -154,13 +151,37 @@ class HistorySession:
                 self._recorder.mark_saved(path, self.log_path)
             return
         self._source = path
+        self._roll_over(path)
+
+    def replaced(self, tracks: Tracks) -> None:
+        """Continue the log on ``tracks``, which replace the current tracks.
+
+        Used after exporting the tracks to a database to keep editing there: the
+        current log gets a ``save`` line for the database, and a new log starts next
+        to it, linked to the current one.
+
+        Args:
+            tracks (Tracks): The tracks that replace the current ones.
+        """
+        self._bind(tracks, self._source)
+        self._roll_over(self._source)
+
+    def _bind(self, tracks: Tracks, source_path: Path | None) -> None:
+        """Set the tracks; database-backed tracks always log next to the database."""
+        self.tracks = tracks
+        database = sql_database_path(tracks) if is_sql_backed(tracks) else None
+        self._is_sql = database is not None
+        self._source = database if database is not None else source_path
+
+    def _roll_over(self, saved_to: Path) -> None:
+        """End the log with a ``save`` line and start a new one from the current state."""
         if self._recorder is None:
             return
         # A session without edits leaves no file; link past it to the last real log
         old_log = self.log_path
         previous = old_log if old_log.exists() else self._previous_log
         next_log = self._log_path_in(self._directory())
-        self._recorder.mark_saved(path, next_log)
+        self._recorder.mark_saved(saved_to, next_log)
         self._recorder.close()
         self._previous_log = previous
         self._recorder = self._start(next_log)

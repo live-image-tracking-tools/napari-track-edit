@@ -264,6 +264,33 @@ def test_database_tracks_keep_logging_next_to_the_database(graph_2d, tmp_path, v
     assert lines[0]["source"] == str(db)
 
 
+def test_export_to_database_continues_the_log_chain(loaded, tmp_path):
+    from napari_track_edit.import_export.sql_io import rebind_tracks_to_graph
+
+    tracks_list, tracks = loaded
+    old_log = row(tracks_list).history.log_path
+    UserDeleteNode(tracks, 4)
+
+    # What ExportDialog does when the user keeps editing in the database
+    db = tmp_path / "exported.db"
+    db_tracks = rebind_tracks_to_graph(tracks, write_tracks_to_sql(tracks, db))
+    tracks_list._replace_tracks(tracks_list.tracks_list.item(0), db_tracks)
+
+    new_log = row(tracks_list).history.log_path
+    assert new_log.parent == tmp_path / "exported.db.history"
+    save_line = read_lines(old_log)[-2]
+    assert (save_line["type"], save_line["path"], save_line["next_log"]) == (
+        "save",
+        str(db),
+        str(new_log),
+    )
+    UserDeleteEdge(db_tracks, (1, 2))
+    tracks_list.close_history()
+    start = read_lines(new_log)[0]
+    assert start["previous_log"] == str(old_log)
+    assert start["source"] == str(db)
+
+
 # ---------------------------------------------------------------------------
 # annotator
 # ---------------------------------------------------------------------------
@@ -382,7 +409,29 @@ def test_tracks_loaded_while_logging_is_off_get_a_log_when_switched_on(
     tracks_list.logging_checkbox.setChecked(True)
     log = row(tracks_list).history.log_path
     assert log.parent == geff_path.with_name("tracks.geff.history")
+
+    # Switched off again before any edit: no file and no history directory
+    tracks_list.logging_checkbox.setChecked(False)
+    assert not log.parent.exists()
     tracks_list.close_history()
+
+
+def test_a_failing_switch_on_does_not_raise(loaded, monkeypatch):
+    from napari_track_edit.data_views.views_coordinator import tracks_list as module
+    from napari_track_edit.history import session
+
+    tracks_list, _ = loaded
+    tracks_list.logging_checkbox.setChecked(False)
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(session, "HistoryRecorder", broken)
+    warnings = []
+    monkeypatch.setattr(module, "show_warning", warnings.append)
+    tracks_list.logging_checkbox.setChecked(True)
+    assert len(warnings) == 1
+    assert row(tracks_list).history.log_path is None
 
 
 # ---------------------------------------------------------------------------
