@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from funtracks.data_model import Tracks
 
 _ANNOTATOR_KEY = "history/annotator"
+_ENABLED_KEY = "history/enabled"
 
 
 def _settings() -> QSettings:
@@ -53,6 +54,16 @@ def store_annotator(name: str) -> None:
     _settings().setValue(_ANNOTATOR_KEY, name)
 
 
+def load_logging_enabled() -> bool:
+    """Whether edits are logged, from the settings. On by default."""
+    return _settings().value(_ENABLED_KEY, True, type=bool)
+
+
+def store_logging_enabled(enabled: bool) -> None:
+    """Remember whether edits are logged, for the next sessions."""
+    _settings().setValue(_ENABLED_KEY, enabled)
+
+
 class _NotifyHandler(logging.Handler):
     """Show warnings of the funtracks recorder in napari, since the user would
     otherwise not notice that recording stopped."""
@@ -73,13 +84,14 @@ class HistorySession:
     The log goes next to the file the tracks came from (a database-backed tracks
     object always logs next to its database), or to the fallback directory if there
     is no such file or it cannot be written. The log file is only created at the first
-    edit.
+    edit. While logging is switched off there is no log.
 
     Args:
         tracks (Tracks): The tracks to record.
         name (str): The name shown in the tracks list, used to name fallback logs.
         source_path (Path | None): The file the tracks were loaded from, if any.
         annotator (str): Who is editing.
+        enabled (bool): Whether to log. Defaults to True.
     """
 
     def __init__(
@@ -88,6 +100,7 @@ class HistorySession:
         name: str,
         source_path: Path | None,
         annotator: str,
+        enabled: bool = True,
     ):
         _install_notify_handler()
         self.tracks = tracks
@@ -96,19 +109,34 @@ class HistorySession:
         self._previous_log: Path | None = None
         database = sql_database_path(tracks) if is_sql_backed(tracks) else None
         self._is_sql = database is not None
-        source = database if database is not None else source_path
-        directory = sidecar_dir(source) if source is not None else None
-        self._recorder = self._start(self._log_path_in(directory), source)
+        self._source = database if database is not None else source_path
+        self._recorder: HistoryRecorder | None = None
+        self.set_enabled(enabled)
 
     @property
-    def log_path(self) -> Path:
-        """The log file of the current session (created at its first edit)."""
-        return self._recorder.path
+    def log_path(self) -> Path | None:
+        """The log file of the current session (created at its first edit), or None
+        while logging is off."""
+        return self._recorder.path if self._recorder is not None else None
 
     def set_annotator(self, name: str) -> None:
         """Record that a different person continues editing from here on."""
         self._annotator = name
-        self._recorder.set_annotator(name)
+        if self._recorder is not None:
+            self._recorder.set_annotator(name)
+
+    def set_enabled(self, enabled: bool) -> None:
+        """Switch logging on or off.
+
+        Switching off ends the log. Switching on starts a new log, with the current
+        state as its baseline: edits made while logging was off are in no log.
+        """
+        if enabled and self._recorder is None:
+            self._previous_log = None  # not a continuation: edits may be missing
+            self._recorder = self._start(self._log_path_in(self._directory()))
+        elif not enabled:
+            self.close()
+            self._recorder = None
 
     def saved(self, path: Path) -> None:
         """Record that the tracks were saved to the geff store at ``path``.
@@ -122,21 +150,28 @@ class HistorySession:
             path (Path): The geff store the tracks were saved to.
         """
         if self._is_sql:
-            self._recorder.mark_saved(path, self.log_path)
+            if self._recorder is not None:
+                self._recorder.mark_saved(path, self.log_path)
+            return
+        self._source = path
+        if self._recorder is None:
             return
         # A session without edits leaves no file; link past it to the last real log
         old_log = self.log_path
         previous = old_log if old_log.exists() else self._previous_log
-        directory = sidecar_dir(path)
-        next_log = self._log_path_in(directory)
+        next_log = self._log_path_in(self._directory())
         self._recorder.mark_saved(path, next_log)
         self._recorder.close()
         self._previous_log = previous
-        self._recorder = self._start(next_log, path)
+        self._recorder = self._start(next_log)
 
     def close(self) -> None:
         """Finish the log. Safe to call more than once."""
-        self._recorder.close()
+        if self._recorder is not None:
+            self._recorder.close()
+
+    def _directory(self) -> Path | None:
+        return sidecar_dir(self._source) if self._source is not None else None
 
     def _log_path_in(self, directory: Path | None) -> Path:
         if directory is not None and is_writable(directory):
@@ -149,12 +184,12 @@ class HistorySession:
             )
         return fallback
 
-    def _start(self, log_path: Path, source: Path | None) -> HistoryRecorder:
+    def _start(self, log_path: Path) -> HistoryRecorder:
         return HistoryRecorder(
             self.tracks,
             log_path,
             annotator=self._annotator,
-            source=source,
+            source=self._source,
             provenance_packages=["napari-track-edit"],
             previous_log=self._previous_log,
         )

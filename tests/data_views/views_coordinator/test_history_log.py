@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
-from funtracks.history import replay
+from funtracks.history import BaselineMismatchError, replay
 from funtracks.import_export import import_from_geff, write_to_geff
 from funtracks.user_actions import UserDeleteEdge, UserDeleteNode
 from qtpy.QtCore import Qt
@@ -321,6 +321,68 @@ def test_new_logs_use_the_stored_annotator_not_the_unconfirmed_field(geff_path, 
     log = row(tracks_list).history.log_path
     tracks_list.close_history()
     assert read_lines(log)[0]["annotator"] == load_annotator()
+
+
+# ---------------------------------------------------------------------------
+# switching logging off
+# ---------------------------------------------------------------------------
+
+
+def test_switching_logging_off_and_on_leaves_a_gap(loaded, geff_path):
+    tracks_list, tracks = loaded
+    first_log = row(tracks_list).history.log_path
+    UserDeleteNode(tracks, 4)
+
+    tracks_list.logging_checkbox.setChecked(False)
+    assert types(first_log)[-1] == "session_end"
+    assert row(tracks_list).history.log_path is None
+    assert "off" in tracks_list.history_label.text()
+    assert TracksList().logging_checkbox.isChecked() is False  # stored
+
+    UserDeleteEdge(tracks, (1, 2))  # not logged
+
+    tracks_list.logging_checkbox.setChecked(True)
+    second_log = row(tracks_list).history.log_path
+    assert second_log != first_log
+    tracks.undo()
+    tracks_list.close_history()
+
+    start = read_lines(second_log)[0]
+    assert start["previous_log"] is None
+    # The new log starts from the state at switching on, which is on disk nowhere
+    with pytest.raises(BaselineMismatchError):
+        replay(import_from_geff(geff_path), second_log)
+
+
+def test_saving_while_logging_is_off_gives_the_next_log_a_baseline(loaded, tmp_path):
+    tracks_list, tracks = loaded
+    tracks_list.logging_checkbox.setChecked(False)
+    UserDeleteNode(tracks, 4)
+    saved = save(tracks_list, tmp_path, "saved")
+
+    tracks_list.logging_checkbox.setChecked(True)
+    log = row(tracks_list).history.log_path
+    assert log.parent == saved.with_name("saved.geff.history")
+    UserDeleteEdge(tracks, (1, 2))
+    tracks_list.close_history()
+
+    baseline = import_from_geff(saved)
+    replay(baseline, log)
+    assert_same_solution(baseline, tracks)
+
+
+def test_tracks_loaded_while_logging_is_off_get_a_log_when_switched_on(
+    geff_path, viewer
+):
+    tracks_list = TracksList()
+    tracks_list.logging_checkbox.setChecked(False)
+    tracks_list._add_loaded((import_from_geff(geff_path), "tracks", geff_path))
+    assert row(tracks_list).history.log_path is None
+
+    tracks_list.logging_checkbox.setChecked(True)
+    log = row(tracks_list).history.log_path
+    assert log.parent == geff_path.with_name("tracks.geff.history")
+    tracks_list.close_history()
 
 
 # ---------------------------------------------------------------------------

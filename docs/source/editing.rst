@@ -247,6 +247,12 @@ name on this computer. It is stored with every log, so anyone who receives the l
 (e.g. together with the tracks) can see it. Type a different name or a pseudonym to use
 that instead; it is remembered for next time.
 
+**Switching logging off.** Untick ``Log edits`` next to the annotator name to stop
+logging; this is remembered for next time. Edits made while it is off are in no log.
+Ticking it again starts a new log from the current state, so that log can only be
+replayed onto tracks in that state: save the tracks before ticking it again if you want
+to be able to replay the new log.
+
 **Recovering edits after a crash.** Apply the log with ``funtracks`` to the tracks it
 started from, and write the result to a new geff:
 

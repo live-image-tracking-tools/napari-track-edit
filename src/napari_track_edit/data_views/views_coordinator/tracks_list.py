@@ -14,6 +14,7 @@ from napari.utils.notifications import show_warning
 from qtpy.QtCore import Signal
 from qtpy.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -35,7 +36,9 @@ from napari_track_edit.example_data import sample_tracks_path, user_data_dir
 from napari_track_edit.history.session import (
     HistorySession,
     load_annotator,
+    load_logging_enabled,
     store_annotator,
+    store_logging_enabled,
 )
 from napari_track_edit.import_export.geff_io import write_geff_over
 from napari_track_edit.import_export.menus.export_dialog import ExportDialog
@@ -198,9 +201,17 @@ class TracksList(QGroupBox):
             "Name written to the history log of every edit. Stored for next sessions."
         )
         self.annotator_line.editingFinished.connect(self._on_annotator_edited)
+        self.logging_checkbox = QCheckBox("Log edits")
+        self.logging_checkbox.setChecked(load_logging_enabled())
+        self.logging_checkbox.setToolTip(
+            "Write every edit to a history log. Edits made while this is off are not "
+            "logged. Stored for next sessions."
+        )
+        self.logging_checkbox.toggled.connect(self._on_logging_toggled)
         annotator_row = QHBoxLayout()
         annotator_row.addWidget(QLabel("Annotator:"))
         annotator_row.addWidget(self.annotator_line)
+        annotator_row.addWidget(self.logging_checkbox)
 
         # Where the edits of the selected tracks are logged
         self.history_label = QLabel()
@@ -380,7 +391,8 @@ class TracksList(QGroupBox):
         if history is None:
             self.history_label.setVisible(False)
             return
-        self.history_label.setText(f"<i>History log: {history.log_path}</i>")
+        log = history.log_path if history.log_path is not None else "off"
+        self.history_label.setText(f"<i>History log: {log}</i>")
         self.history_label.setVisible(True)
 
     def _on_annotator_edited(self) -> None:
@@ -396,6 +408,13 @@ class TracksList(QGroupBox):
         store_annotator(name)
         for history in self._history_sessions:
             history.set_annotator(name)
+
+    def _on_logging_toggled(self, enabled: bool) -> None:
+        """Store the choice and switch the history logs of all tracks on or off."""
+        store_logging_enabled(enabled)
+        for history in self._history_sessions:
+            history.set_enabled(enabled)
+        self._update_history_label()
 
     def close_history(self) -> None:
         """Finish the history logs of all tracks, e.g. when the viewer closes."""
@@ -417,7 +436,11 @@ class TracksList(QGroupBox):
         # The stored name, not the field: the field may hold an unconfirmed edit
         try:
             row.history = HistorySession(
-                row.tracks, name, source_path, annotator=load_annotator()
+                row.tracks,
+                name,
+                source_path,
+                annotator=load_annotator(),
+                enabled=self.logging_checkbox.isChecked(),
             )
         except Exception as e:  # noqa: BLE001 - logging must never block loading
             logger.exception("Could not start the history log of %s", name)
