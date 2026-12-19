@@ -441,9 +441,9 @@ class CollectionWidget(QWidget):
         if name is None:
             name = self.group_name.text()
 
-        # A group is a feature on the Tracks, so its name must be new: not another
-        # group, and not a feature such as area or time
-        if name in self._row_names() or name in self.tracks_viewer.tracks.features:
+        # A group is a feature on the Tracks, so its name must not be a feature yet:
+        # neither another group nor e.g. area or time
+        if name in self.tracks_viewer.tracks.features:
             show_warning(f"Cannot create group {name!r}: that name already exists.")
             return
 
