@@ -10,10 +10,7 @@ import pytest
 from qtpy.QtCore import Qt
 
 from napari_track_edit.application_menus.editing_selection_menu import SelectionWidget
-from napari_track_edit.data_views.views_coordinator.groups import (
-    CollectionButton,
-    CollectionWidget,
-)
+from napari_track_edit.data_views.views_coordinator.groups import CollectionButton
 from napari_track_edit.data_views.views_coordinator.tracks_viewer import TracksViewer
 
 
@@ -65,7 +62,7 @@ def test_collection_widget_initialization(viewer, solution_tracks_2d):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Test 1: Verify initialization
     assert widget.tracks_viewer == tracks_viewer
@@ -95,11 +92,11 @@ def test_collection_widget_initialization(viewer, solution_tracks_2d):
 
 
 def test_group_creation_and_deletion(viewer, solution_tracks_2d, qtbot):
-    """Test creating groups (including duplicates) and deleting groups."""
+    """Test creating groups (refusing existing names) and deleting groups."""
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Test 1: Create a new group
     widget.group_name.setText("my_test_group")
@@ -118,38 +115,36 @@ def test_group_creation_and_deletion(viewer, solution_tracks_2d, qtbot):
     assert feature["value_type"] == "bool"
     assert feature["feature_type"] == "node"
 
-    # Test 2: Create group with duplicate name appends _1
+    # Test 2: A name that already exists is refused, for a group or any feature
     widget.group_name.setText("duplicate")
     qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+    assert widget.collection_list.count() == 2
 
-    widget.group_name.setText("duplicate")
-    qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
-
-    # Verify both groups exist with different names
-    assert widget.collection_list.count() == 3
-
-    item1 = widget.collection_list.item(1)
-    button1 = widget.collection_list.itemWidget(item1)
-    assert button1.name.text() == "duplicate"
-
-    item2 = widget.collection_list.item(2)
-    button2 = widget.collection_list.itemWidget(item2)
-    assert button2.name.text() == "duplicate_1"
+    with patch(
+        "napari_track_edit.data_views.views_coordinator.groups.show_warning"
+    ) as warning:
+        widget.group_name.setText("duplicate")
+        qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+        widget.group_name.setText("area")
+        qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+    assert warning.call_count == 2
+    assert widget.collection_list.count() == 2
+    assert "duplicate_1" not in tracks_viewer.tracks.features
 
     # Test 3: Delete a group
     widget.group_name.setText("to_delete")
     qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
 
-    assert widget.collection_list.count() == 4
+    assert widget.collection_list.count() == 3
     assert "to_delete" in tracks_viewer.tracks.features
 
     # Delete the group
-    item = widget.collection_list.item(3)
+    item = widget.collection_list.item(2)
     button = widget.collection_list.itemWidget(item)
     qtbot.mouseClick(button.delete, Qt.MouseButton.LeftButton)
 
     # Verify group was removed
-    assert widget.collection_list.count() == 3
+    assert widget.collection_list.count() == 2
     assert "to_delete" not in tracks_viewer.tracks.features
 
 
@@ -158,7 +153,7 @@ def test_button_states(viewer, solution_tracks_2d, qtbot, click_node):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Test 1: Edit buttons initially disabled (no group selected)
     assert not widget.add_nodes_btn.isEnabled()
@@ -199,7 +194,7 @@ def test_add_remove_nodes(viewer, solution_tracks_2d, qtbot, click_node):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Create a group
     widget.group_name.setText("test_group")
@@ -234,7 +229,7 @@ def test_add_remove_tracks(viewer, solution_tracks_2d, qtbot, click_node):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Create a group
     widget.group_name.setText("test_group")
@@ -268,7 +263,7 @@ def test_add_remove_lineages(viewer, solution_tracks_2d, qtbot, click_node):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Create a group
     widget.group_name.setText("test_group")
@@ -297,7 +292,7 @@ def test_selection_operations(viewer, solution_tracks_2d, qtbot, click_node):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
     selection_widget = SelectionWidget(tracks_viewer)
 
     # Create a group and add nodes
@@ -395,7 +390,7 @@ class TestRetrieveExistingGroups:
         tracks_viewer.tracks.graph_solution.nodes[1]["existing_group"] = True
         tracks_viewer.tracks.graph_solution.nodes[2]["existing_group"] = True
 
-        widget = CollectionWidget(tracks_viewer)
+        widget = tracks_viewer.get_collection_widget()
         widget.retrieve_existing_groups()
 
         # Verify group was created in the list
@@ -422,7 +417,7 @@ class TestRetrieveExistingGroups:
         tracks_viewer = TracksViewer.get_instance(viewer)
         tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-        widget = CollectionWidget(tracks_viewer)
+        widget = tracks_viewer.get_collection_widget()
         widget.retrieve_existing_groups()  # must not raise
 
         assert widget.collection_list.count() == 0
@@ -434,7 +429,7 @@ class TestRetrieveExistingGroups:
         tracks_viewer = TracksViewer.get_instance(viewer)
         tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-        widget = CollectionWidget(tracks_viewer)
+        widget = tracks_viewer.get_collection_widget()
 
         # Create a group and add nodes
         widget.group_name.setText("test_group")
@@ -470,7 +465,7 @@ def test_export_button_shows_dialog(
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Create a group and add nodes
     widget.group_name.setText("export_test")
@@ -501,7 +496,7 @@ def test_is_deleted_flag_prevents_updates(viewer, solution_tracks_2d):
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Mock selectedItems to raise RuntimeError with "has been deleted" message
     with patch.object(widget.collection_list, "selectedItems") as mock_selected:
@@ -530,7 +525,7 @@ def test_node_count_accounting_for_deleted_items(
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
 
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     # Create a group and add nodes
     widget.group_name.setText("test_group")
@@ -564,7 +559,7 @@ def test_deleting_the_group_being_colored_by_falls_back_to_track_ids(
 
     tracks_viewer = TracksViewer.get_instance(viewer)
     tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
-    widget = CollectionWidget(tracks_viewer)
+    widget = tracks_viewer.get_collection_widget()
 
     widget.group_name.setText("colored_group")
     qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
@@ -579,3 +574,17 @@ def test_deleting_the_group_being_colored_by_falls_back_to_track_ids(
         == tracks_viewer.tracks.features.tracklet_key
     )
     tracks_viewer._refresh()  # must not raise
+
+
+def test_create_suggests_a_free_name_for_the_next_group(
+    viewer, solution_tracks_2d, qtbot
+):
+    tracks_viewer = TracksViewer.get_instance(viewer)
+    tracks_viewer.update_tracks(tracks=solution_tracks_2d, name="test")
+    widget = tracks_viewer.get_collection_widget()
+
+    qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+    assert widget.group_name.text() == "new group 2"
+    qtbot.mouseClick(widget.new_group_button, Qt.MouseButton.LeftButton)
+    assert widget.group_name.text() == "new group 3"
+    assert {"new group", "new group 2"} <= set(tracks_viewer.tracks.features)
